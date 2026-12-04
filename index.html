@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: https://tile.openstreetmap.org; font-src data:; media-src blob:; connect-src 'self' https://lwjpkmwakpnhmdnvhewb.supabase.co https://nominatim.openstreetmap.org https://router.project-osrm.org; base-uri 'none'; form-action 'none'">
-<meta name="ntx-build" content="5dddf53d1045">
+<meta name="ntx-build" content="b0370cdd49a5">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#ffffff">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -1226,7 +1226,7 @@ h1 + .fix-note{margin:-4px 0 4px}
 }
 
 </style>
-<script>window.NTX_CONFIG = {"mode":"supabase","build":"online","supabaseUrl":"https://lwjpkmwakpnhmdnvhewb.supabase.co","supabaseKey":"sb_publishable_ZUOI7VornVnuxU8zMJpL2w_EooZZob8","buildId":"5dddf53d1045"};</script>
+<script>window.NTX_CONFIG = {"mode":"supabase","build":"online","supabaseUrl":"https://lwjpkmwakpnhmdnvhewb.supabase.co","supabaseKey":"sb_publishable_ZUOI7VornVnuxU8zMJpL2w_EooZZob8","buildId":"b0370cdd49a5"};</script>
 </head>
 <body>
 <div id="app"><div class="login"><p class="muted">Caricamento…</p></div></div>
@@ -13480,15 +13480,19 @@ function buildOfferCheck({ quotes = [], radixOffers = [], customers = [] } = {},
     const st = offerState(validUntil, today, soonDays);
     const row = { origin: o.origin === 'app' ? 'HUB' : 'RADIX', number: o.number, date: o.date, customerId: o.customerId, customerName: c.name || o.customerName,
       city: [c.city, c.prov].filter(Boolean).join(' '), subject: o.subject, total: o.total, madeBy: o.origin === 'app' ? (o.madeBy || '') : (o.raw.radixAgent || ''),
-      status: o.label, validUntil, state: st.state, days: st.days, followup: o.due || null, note: o.origin === 'radix' ? (o.raw.outcomeNote || '') : '' };
+      status: o.label, validUntil, state: st.state, days: st.days, followup: o.due || null, note: o.origin === 'radix' ? (o.raw.outcomeNote || '') : '',
+      // 04/12: quello che il commerciale ha già segnato nell'HUB («📞 Sentito» con previsione di chiusura)
+      fcMonth: (o.origin === 'app' ? o.raw.forecast?.month : o.raw.forecastMonth) || null, fcP: (o.origin === 'app' ? o.raw.forecast?.p : o.raw.forecastP) || null,
+      heardAt: o.origin === 'radix' && o.raw.outcome === 'Sentito' ? d10(o.raw.outcomeAt) || null : null };
+    row.answered = !!row.fcMonth && row.fcMonth >= today.slice(0, 7);   // previsione con mese non ancora passato = risposta già data
     if (!groups.has(agent)) groups.set(agent, []);
     groups.get(agent).push(row);
   }
   return [...groups.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([agent, rows]) => {
     rows.sort((x, y) => STATE_ORDER[x.state] - STATE_ORDER[y.state] || String(x.validUntil || '9').localeCompare(String(y.validUntil || '9')) || String(x.date).localeCompare(String(y.date)));
-    const counts = { scaduta: 0, 'in scadenza': 0, aperta: 0 };
+    const counts = { scaduta: 0, 'in scadenza': 0, aperta: 0, aggiornate: 0 };
     let total = 0;
-    for (const r of rows) { counts[r.state]++; total += Number(r.total) || 0; }
+    for (const r of rows) { counts[r.state]++; if (r.answered) counts.aggiornate++; total += Number(r.total) || 0; }
     return { agent, rows, counts, total: Math.round(total * 100) / 100 };
   });
 }
@@ -13499,12 +13503,22 @@ const eur = n => {   // migliaia sempre col punto (in it-IT 1000 resta senza sep
   const [i, d] = Math.abs(Number(n)).toFixed(2).split('.');
   return (Number(n) < 0 ? '-' : '') + i.replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ',' + d + ' €';
 };
+const MESI = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
+const monthLabel = ym => ym ? `${MESI[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}` : '';
+/** Cosa risulta nell'HUB per l'offerta: previsione, probabilità, ultimo «Sentito», nota. Vuoto = niente segnato. */
+function hubStatus(r) {
+  const parts = [];
+  if (r.fcMonth) parts.push(`chiude ${monthLabel(r.fcMonth)}${r.fcP ? ' (' + r.fcP + ')' : ''}${r.answered ? '' : ' · mese passato, da aggiornare'}`);
+  if (r.heardAt) parts.push(`sentito il ${itDate(r.heardAt)}`);
+  if (r.note) parts.push(r.note);
+  return parts.join(' · ');
+}
 const firstName = agent => { const p = String(agent || '').trim().split(/\s+/); return p.length > 1 ? p[p.length - 1] : p[0] || ''; };   // le etichette sono «Cognome Nome»
 
 /** Riga di elenco di un'offerta, per la mail (testo semplice) */
 function offerLine(r) {
   const val = r.validUntil ? (r.state === 'scaduta' ? `scaduta il ${itDate(r.validUntil)}` : `valida fino al ${itDate(r.validUntil)}`) : 'validità non indicata';
-  return `• ${r.number} del ${itDate(r.date)} · ${r.customerName}${r.city ? ' (' + r.city + ')' : ''} · ${eur(r.total)} · ${val}${r.subject ? ' · ' + r.subject : ''}`;
+  return `• ${r.number} del ${itDate(r.date)} · ${r.customerName}${r.city ? ' (' + r.city + ')' : ''} · ${eur(r.total)} · ${val}${r.subject ? ' · ' + r.subject : ''}${hubStatus(r) ? ' · nell\'HUB: ' + hubStatus(r) : ''}`;
 }
 
 /**
@@ -13514,14 +13528,14 @@ function offerLine(r) {
 function offerCheckMail(g, { month = '', reply = '', december = false, year = new Date().getFullYear(), attached = false } = {}) {
   const name = firstName(g.agent);
   const subject = `Controllo offerte aperte${month ? ' di ' + month : ''} · ${g.agent}`;
-  if (attached && g.rows.length) {   // 04/12 (Tommaso): elenco nel PDF allegato, nella mail solo il testo breve
-    const c = g.counts || {};
-    const ask = december
-      ? `Per ogni offerta mi scrivi se è persa (e perché), se la chiudiamo entro il 31 dicembre o se slitta al ${year + 1} e in che mese: puoi compilare le colonne del PDF e rimandarmelo, oppure rispondermi con una riga per offerta.`
-      : `Per ogni offerta mi scrivi se è persa (e perché) o quando pensi di chiuderla: puoi compilare la colonna del PDF e rimandarmelo, oppure rispondermi con una riga per offerta.`;
+  if (attached && g.rows.length) {   // 04/12 (Tommaso): elenco nel PDF allegato; la risposta si segna nell'HUB, offerta per offerta
+    const c = g.counts || {}, todo = g.rows.length - (c.aggiornate || 0);
+    const parts = [c.scaduta ? `${c.scaduta} già ${c.scaduta === 1 ? 'scaduta' : 'scadute'}` : '', c['in scadenza'] ? `${c['in scadenza']} in scadenza nei prossimi 15 giorni` : ''].filter(Boolean);
+    const how = `La risposta la segni direttamente nell'HUB, su ogni offerta: «✗ Persa» con il motivo, oppure «📞 Sentito» con la previsione di chiusura (${december ? `dicembre se la chiudiamo entro il 31, altrimenti il mese del ${year + 1}` : 'il mese in cui pensi di chiuderla'}). Così resta tutto lì e non serve rimandarmi niente.`;
+    const done = c.aggiornate ? (todo ? ` ${c.aggiornate} le hai già aggiornate con la previsione, ne restano ${todo}.` : ' Le hai già aggiornate tutte con la previsione: ti chiedo solo di ricontrollare che i mesi siano ancora giusti.') : '';
     return { subject, body: [`Ciao ${name},`,
-      `ti allego l'elenco delle offerte ancora aperte sui tuoi clienti, comprese quelle fatte dall'ufficio o dalla Direzione: ${g.rows.length} in tutto, per ${eur(g.total)}, di cui ${c.scaduta || 0} già ${c.scaduta === 1 ? 'scaduta' : 'scadute'} e ${c['in scadenza'] || 0} in scadenza nei prossimi 15 giorni.`,
-      ask + (reply ? ` Mi serve la risposta entro ${reply}.` : ''), 'Grazie'].join('\n\n') };
+      `ti allego l'elenco delle offerte ancora aperte sui tuoi clienti, comprese quelle fatte dall'ufficio o dalla Direzione: ${g.rows.length} in tutto, per ${eur(g.total)}${parts.length ? ', di cui ' + parts.join(' e ') : ''}.${done}`,
+      how + (reply ? ` Mi serve entro ${reply}.` : ''), 'Grazie'].join('\n\n') };
   }
   if (!g.rows.length) return { subject, body: `Ciao ${name},\n\nquesto mese non risultano offerte aperte sui tuoi clienti, né nell'HUB né in RADIX. Se ne hai in corso che non vedi qui, mandamele così le registriamo.\n\nGrazie` };
   const sec = (title, list) => list.length ? [`${title} (${list.length})`, ...list.map(offerLine)].join('\n') : '';
@@ -13536,13 +13550,15 @@ function offerCheckMail(g, { month = '', reply = '', december = false, year = ne
   return { subject, body };
 }
 
-return { SOON_DAYS, offerState, buildOfferCheck, offerLine, offerCheckMail };
+return { SOON_DAYS, offerState, buildOfferCheck, monthLabel, hubStatus, offerLine, offerCheckMail };
 })();
 __m["js/core/offer-check-pdf.js"] = (function () {
 // PDF del controllo di fine mese delle offerte (04/12/2026, Tommaso: «non è possibile creare un file pdf da allegare?»).
-// Un foglio A4 orizzontale per commerciale con le sue offerte aperte e le colonne vuote per l'esito, da allegare alla mail.
+// Un foglio A4 orizzontale per commerciale con le sue offerte aperte e quello che risulta già nell'HUB (previsione, «Sentito», nota).
+// La risposta il commerciale la segna nell'HUB, offerta per offerta (04/12, dopo Pajola: «mi si apre come PDF non modificabile»).
 // Nessun dato riservato: niente margini, costi, provvigioni, obiettivi o premi.
 const { PdfDoc, wrapText } = __m["js/core/pdf-writer.js"];
+const { hubStatus } = __m["js/core/offer-check.js"];
 const MM = 72 / 25.4;
 const itDate = iso => iso ? String(iso).slice(0, 10).split('-').reverse().join('/') : '–';
 const eur = n => {
@@ -13550,7 +13566,7 @@ const eur = n => {
   const [i, d] = Math.abs(Number(n)).toFixed(2).split('.');
   return (Number(n) < 0 ? '-' : '') + i.replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ',' + d + ' €';
 };
-const RED = [190, 30, 45], ORANGE = [196, 110, 0], NT = [212, 14, 65];
+const RED = [190, 30, 45], ORANGE = [196, 110, 0], NT = [212, 14, 65], GREEN = [30, 120, 60];
 
 /** Nome del file: «2026-12-04 Controllo offerte aperte Battaglia Valerio.pdf» */
 function offerCheckFileName(g, today) {
@@ -13566,10 +13582,9 @@ function offerCheckPdf(g, { month = '', reply = '', december = false, year = new
   const doc = new PdfDoc({ title: `Controllo offerte aperte ${month} - ${g.agent}`, author: 'NORDTEX SRL' });
   doc.W = 841.89; doc.H = 595.28;   // A4 orizzontale
   const L = 12 * MM, R = doc.W - 12 * MM, BOTTOM = doc.H - 14 * MM, FS = 8, LH = 10;
-  const base = [['Stato', 58], ['Offerta', 82], ['Data', 48], ['Cliente', 160], ['Importo', 66], ['Validità', 56], ['Oggetto', 122]];
-  const tail = december ? [['Persa (motivo)', 70], ['Entro 31/12', 50], [`Slitta al ${year + 1} (mese)`, 62]] : [['Esito: persa (motivo) / quando si chiude', 182]];
+  const base = [['Stato', 58], ['Offerta', 82], ['Data', 48], ['Cliente', 150], ['Importo', 66], ['Validità', 56], ['Oggetto', 112], ['Già segnato nell\'HUB', 202]];
   const cols = []; let x = L;
-  for (const [t, w] of [...base, ...tail]) { cols.push({ t, x, w }); x += w; }
+  for (const [t, w] of base) { cols.push({ t, x, w }); x += w; }
   const tableW = x - L;
   let y = 0;
 
@@ -13581,11 +13596,12 @@ function offerCheckPdf(g, { month = '', reply = '', december = false, year = new
       doc.text(L, y + 12, `Controllo offerte aperte${month ? ' di ' + month : ''} · ${g.agent}`, { size: 14, bold: true });
       y += 22;
       const c = g.counts || {};
-      doc.text(L, y + 9, `Al ${itDate(today)} · ${g.rows.length} offerte aperte per ${eur(g.total)} · scadute ${c.scaduta || 0} · in scadenza entro 15 giorni ${c['in scadenza'] || 0} · aperte ${c.aperta || 0}` + (reply ? ` · risposta entro ${reply}` : ''), { size: 9 });
+      doc.text(L, y + 9, `Al ${itDate(today)} · ${g.rows.length} offerte aperte per ${eur(g.total)} · scadute ${c.scaduta || 0} · in scadenza entro 15 giorni ${c['in scadenza'] || 0} · aperte ${c.aperta || 0} · già aggiornate nell'HUB ${c.aggiornate || 0}` + (reply ? ` · risposta entro ${reply}` : ''), { size: 9 });
       y += 16;
-      const ask = december
-        ? `Per ogni offerta segna se è persa (e perché: prezzo, concorrente, cantiere fermo o altro), se la chiudiamo entro il 31 dicembre (con l'ordine che ti aspetti) o se slitta al ${year + 1} (con il mese). Comprese le offerte fatte dall'ufficio o dalla Direzione sui tuoi clienti.`
-        : 'Per ogni offerta segna se è persa (e perché) o quando pensi di chiuderla. Comprese le offerte fatte dall\'ufficio o dalla Direzione sui tuoi clienti.';
+      const ask = (december
+        ? `Per ogni offerta segna nell'HUB se è persa (pulsante «Persa» con il motivo: prezzo, concorrente, cantiere fermo o altro) oppure «Sentito» con la previsione di chiusura: dicembre se la chiudiamo entro il 31, altrimenti il mese del ${year + 1}.`
+        : 'Per ogni offerta segna nell\'HUB se è persa (pulsante «Persa» con il motivo) oppure «Sentito» con la previsione di chiusura.')
+        + ' L\'ultima colonna mostra quello che risulta già oggi: in verde le offerte con la previsione, in rosso quelle dove manca tutto. Comprese le offerte fatte dall\'ufficio o dalla Direzione sui tuoi clienti.';
       for (const ln of wrapText(ask, tableW, 9)) { doc.text(L, y + 9, ln, { size: 9 }); y += 11; }
       y += 6;
     } else y += 4;
@@ -13606,17 +13622,16 @@ function offerCheckPdf(g, { month = '', reply = '', december = false, year = new
       { s: `${r.origin} ${r.number}` }, { s: itDate(r.date) },
       { s: r.customerName + (r.city ? ' · ' + r.city : '') }, { s: eur(r.total), right: true },
       { s: r.validUntil ? (r.state === 'scaduta' ? 'scaduta il ' : 'fino al ') + itDate(r.validUntil) : 'non indicata' },
-      { s: r.subject || '' }];
+      { s: r.subject || '' },
+      { s: hubStatus(r) || 'niente segnato', bold: !!r.answered, color: r.answered ? GREEN : r.fcMonth || r.heardAt || r.note ? null : RED }];
     const wrapped = cells.map((c, i) => wrapText(c.s, cols[i].w - 6, FS, !!c.bold).slice(0, 4));
-    const rh = Math.max(2, ...wrapped.map(w => w.length)) * LH + 6;   // almeno due righe: spazio per scrivere l'esito a mano
+    const rh = Math.max(1, ...wrapped.map(w => w.length)) * LH + 6;
     if (y + rh > BOTTOM) { doc.addPage(); top(false); prevState = null; }
     if (prevState && prevState !== r.state) doc.line(L, y, L + tableW, y, 1.2);
     wrapped.forEach((lines, i) => lines.forEach((ln, k) => {
       const c = cells[i], col = cols[i];
       doc.text(c.right ? col.x + col.w - 3 : col.x + 3, y + 4 + FS + k * LH, ln, { size: FS, bold: !!c.bold, color: c.color, align: c.right ? 'right' : 'left' });
     }));
-    for (const c of cols.slice(base.length)) doc.line(c.x, y, c.x, y + rh, 0.3, 0.6);   // caselle da compilare
-    doc.line(L + tableW, y, L + tableW, y + rh, 0.3, 0.6);
     y += rh;
     doc.line(L, y, L + tableW, y, 0.3, 0.6);
     prevState = r.state;
@@ -13848,7 +13863,7 @@ const { radixOfferDue } = __m["js/data/model.js"];
 const { targetEditor } = __m["js/views/target-card.js"];
 const { buildNetworkSheets, exportFileName, agentOf, actionCustomer, actionTitle } = __m["js/core/network-export.js"];
 const { buildXlsx } = __m["js/core/xlsx-write.js"];
-const { buildOfferCheck, offerCheckMail, SOON_DAYS } = __m["js/core/offer-check.js"];
+const { buildOfferCheck, offerCheckMail, SOON_DAYS, hubStatus } = __m["js/core/offer-check.js"];
 const { mailtoUrl, openMailto } = __m["js/core/mailto.js"];
 const { offerCheckPdf } = __m["js/core/offer-check-pdf.js"];
 const { REASONS, nextCallDate, callActions, postponements, applyCheck, callSummary } = __m["js/core/call.js"];
@@ -14101,9 +14116,10 @@ function offerCheckCard(app, d) {
       const [quotes, radixOffers] = await Promise.all([s.quotes().catch(() => []), s.radixOffers ? s.radixOffers().catch(() => []) : []]);
       const groups = buildOfferCheck({ quotes, radixOffers, customers: d.customers }, { today: today() });
       body.replaceChildren(groups.length ? h('table', { class: 'table' },
-        h('thead', {}, h('tr', {}, ['Commerciale', 'Scadute', 'In scadenza', 'Aperte', 'Valore', ''].map(x => h('th', {}, x)))),
+        h('thead', {}, h('tr', {}, ['Commerciale', 'Scadute', 'In scadenza', 'Aperte', 'Valore', 'Con previsione nell\'HUB', ''].map(x => h('th', {}, x)))),
         h('tbody', {}, groups.map(g => h('tr', {}, h('td', {}, displayName(g.agent)), h('td', {}, g.counts.scaduta ? h('span', { class: 'badge bad' }, String(g.counts.scaduta)) : '0'),
           h('td', {}, g.counts['in scadenza'] ? h('span', { class: 'badge warn' }, String(g.counts['in scadenza'])) : '0'), h('td', {}, String(g.counts.aperta)), h('td', {}, eur(g.total)),
+          h('td', {}, h('span', { class: 'badge ' + (g.counts.aggiornate === g.rows.length ? 'ok' : g.counts.aggiornate ? 'warn' : 'bad') }, `${g.counts.aggiornate} su ${g.rows.length}`)),
           h('td', {}, h('button', { class: 'btn small', onclick: () => offerCheckDialog(app, g).catch(e => toast(e.message, 'error')) }, app.session.strategyViewer ? 'Elenco' : 'Elenco e mail')))))) :
         emptyState('Nessuna offerta aperta sui clienti dei commerciali.'));
     } catch (e) { body.replaceChildren(h('p', { class: 'muted' }, 'Offerte non caricate: ' + e.message)); }
@@ -14113,10 +14129,10 @@ function offerCheckCard(app, d) {
 
 async function offerCheckDialog(app, g) {
   const now = new Date(), mon = MONTHS[now.getMonth()];
-  const list = h('div', { style: { overflowX: 'auto', maxHeight: '40vh' } }, h('table', { class: 'table' }, h('thead', {}, h('tr', {}, ['Stato', 'Offerta', 'Data', 'Cliente', 'Valore', 'Validità', 'Fatta da', 'Oggetto'].map(x => h('th', {}, x)))),
+  const list = h('div', { style: { overflowX: 'auto', maxHeight: '40vh' } }, h('table', { class: 'table' }, h('thead', {}, h('tr', {}, ['Stato', 'Offerta', 'Data', 'Cliente', 'Valore', 'Validità', 'Già nell\'HUB', 'Fatta da', 'Oggetto'].map(x => h('th', {}, x)))),
     h('tbody', {}, g.rows.map(r => h('tr', {}, h('td', {}, h('span', { class: 'badge ' + (r.state === 'scaduta' ? 'bad' : r.state === 'in scadenza' ? 'warn' : '') }, r.state)),
       h('td', {}, `${r.origin} ${r.number}`), h('td', {}, dateIt(r.date)), h('td', {}, r.customerName + (r.city ? ' · ' + r.city : '')), h('td', {}, eur(r.total)),
-      h('td', {}, r.validUntil ? dateIt(r.validUntil) : '–'), h('td', {}, r.madeBy || ''), h('td', {}, r.subject || ''))))));
+      h('td', {}, r.validUntil ? dateIt(r.validUntil) : '–'), h('td', { class: r.answered ? 'ok-text' : '' }, hubStatus(r) || h('span', { class: 'bad-text' }, 'niente')), h('td', {}, r.madeBy || ''), h('td', {}, r.subject || ''))))));
   if (app.session.strategyViewer) { await modal(`Offerte aperte · ${displayName(g.agent)}`, list, [{ label: 'Chiudi', value: true }]); return; }
   const reply = h('input', { placeholder: 'es. lunedì 14 dicembre' });
   const dec = h('input', { type: 'checkbox', checked: now.getMonth() === 11 });
@@ -14137,7 +14153,7 @@ async function offerCheckDialog(app, g) {
   };
   await modal(`Offerte aperte · ${displayName(g.agent)} · ${g.rows.length}`, h('div', { class: 'form' }, list,
     field('Risposta entro', reply), h('label', { class: 'check' }, dec, ' Fine anno: chiedi persa / entro il 31 dicembre / slitta al prossimo anno'),
-    h('label', { class: 'check' }, att, ' Elenco in PDF da allegare (nella mail solo il testo breve)'),
+    h('label', { class: 'check' }, att, ' Elenco in PDF da allegare (mail breve: la risposta si segna nell\'HUB)'),
     field('Testo della mail (la firma la mette Outlook)', ta, to ? 'A: ' + to : 'Email del commerciale non trovata: la scrivi tu in Outlook')),
     [{ label: 'Chiudi', value: true },
      { label: 'Copia testo', run: async () => { toast(await copy() ? 'Testo copiato' : 'Seleziona il testo e copialo'); return false; } },
