@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: https://tile.openstreetmap.org; font-src data:; media-src blob:; connect-src 'self' https://lwjpkmwakpnhmdnvhewb.supabase.co https://nominatim.openstreetmap.org https://router.project-osrm.org; base-uri 'none'; form-action 'none'">
-<meta name="ntx-build" content="19d1b4ced840">
+<meta name="ntx-build" content="5dddf53d1045">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#ffffff">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -1226,7 +1226,7 @@ h1 + .fix-note{margin:-4px 0 4px}
 }
 
 </style>
-<script>window.NTX_CONFIG = {"mode":"supabase","build":"online","supabaseUrl":"https://lwjpkmwakpnhmdnvhewb.supabase.co","supabaseKey":"sb_publishable_ZUOI7VornVnuxU8zMJpL2w_EooZZob8","buildId":"19d1b4ced840"};</script>
+<script>window.NTX_CONFIG = {"mode":"supabase","build":"online","supabaseUrl":"https://lwjpkmwakpnhmdnvhewb.supabase.co","supabaseKey":"sb_publishable_ZUOI7VornVnuxU8zMJpL2w_EooZZob8","buildId":"5dddf53d1045"};</script>
 </head>
 <body>
 <div id="app"><div class="login"><p class="muted">Caricamento…</p></div></div>
@@ -13511,9 +13511,18 @@ function offerLine(r) {
  * Mail personale del controllo di fine mese. Prima persona singolare, colloquiale, senza firma (la mette il programma di posta).
  * opzioni: { month (es. «dicembre»), reply (es. «lunedì 14 dicembre»), december (true = chiede persa / entro fine anno / slitta al prossimo anno) }
  */
-function offerCheckMail(g, { month = '', reply = '', december = false, year = new Date().getFullYear() } = {}) {
+function offerCheckMail(g, { month = '', reply = '', december = false, year = new Date().getFullYear(), attached = false } = {}) {
   const name = firstName(g.agent);
   const subject = `Controllo offerte aperte${month ? ' di ' + month : ''} · ${g.agent}`;
+  if (attached && g.rows.length) {   // 04/12 (Tommaso): elenco nel PDF allegato, nella mail solo il testo breve
+    const c = g.counts || {};
+    const ask = december
+      ? `Per ogni offerta mi scrivi se è persa (e perché), se la chiudiamo entro il 31 dicembre o se slitta al ${year + 1} e in che mese: puoi compilare le colonne del PDF e rimandarmelo, oppure rispondermi con una riga per offerta.`
+      : `Per ogni offerta mi scrivi se è persa (e perché) o quando pensi di chiuderla: puoi compilare la colonna del PDF e rimandarmelo, oppure rispondermi con una riga per offerta.`;
+    return { subject, body: [`Ciao ${name},`,
+      `ti allego l'elenco delle offerte ancora aperte sui tuoi clienti, comprese quelle fatte dall'ufficio o dalla Direzione: ${g.rows.length} in tutto, per ${eur(g.total)}, di cui ${c.scaduta || 0} già ${c.scaduta === 1 ? 'scaduta' : 'scadute'} e ${c['in scadenza'] || 0} in scadenza nei prossimi 15 giorni.`,
+      ask + (reply ? ` Mi serve la risposta entro ${reply}.` : ''), 'Grazie'].join('\n\n') };
+  }
   if (!g.rows.length) return { subject, body: `Ciao ${name},\n\nquesto mese non risultano offerte aperte sui tuoi clienti, né nell'HUB né in RADIX. Se ne hai in corso che non vedi qui, mandamele così le registriamo.\n\nGrazie` };
   const sec = (title, list) => list.length ? [`${title} (${list.length})`, ...list.map(offerLine)].join('\n') : '';
   const ask = december
@@ -13528,6 +13537,102 @@ function offerCheckMail(g, { month = '', reply = '', december = false, year = ne
 }
 
 return { SOON_DAYS, offerState, buildOfferCheck, offerLine, offerCheckMail };
+})();
+__m["js/core/offer-check-pdf.js"] = (function () {
+// PDF del controllo di fine mese delle offerte (04/12/2026, Tommaso: «non è possibile creare un file pdf da allegare?»).
+// Un foglio A4 orizzontale per commerciale con le sue offerte aperte e le colonne vuote per l'esito, da allegare alla mail.
+// Nessun dato riservato: niente margini, costi, provvigioni, obiettivi o premi.
+const { PdfDoc, wrapText } = __m["js/core/pdf-writer.js"];
+const MM = 72 / 25.4;
+const itDate = iso => iso ? String(iso).slice(0, 10).split('-').reverse().join('/') : '–';
+const eur = n => {
+  if (n == null || n === '' || !Number.isFinite(Number(n))) return '–';
+  const [i, d] = Math.abs(Number(n)).toFixed(2).split('.');
+  return (Number(n) < 0 ? '-' : '') + i.replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ',' + d + ' €';
+};
+const RED = [190, 30, 45], ORANGE = [196, 110, 0], NT = [212, 14, 65];
+
+/** Nome del file: «2026-12-04 Controllo offerte aperte Battaglia Valerio.pdf» */
+function offerCheckFileName(g, today) {
+  return `${today} Controllo offerte aperte ${String(g.agent || '').replace(/[\\/:*?"<>|]+/g, ' ').trim()}.pdf`;
+}
+
+/**
+ * g: gruppo di buildOfferCheck ({ agent, rows, counts, total })
+ * opzioni: { month, reply, december, year, today (AAAA-MM-GG), header (JPEG data URL, facoltativo) }
+ * Restituisce { bytes, fileName }.
+ */
+function offerCheckPdf(g, { month = '', reply = '', december = false, year = new Date().getFullYear(), today = new Date().toISOString().slice(0, 10), header = '' } = {}) {
+  const doc = new PdfDoc({ title: `Controllo offerte aperte ${month} - ${g.agent}`, author: 'NORDTEX SRL' });
+  doc.W = 841.89; doc.H = 595.28;   // A4 orizzontale
+  const L = 12 * MM, R = doc.W - 12 * MM, BOTTOM = doc.H - 14 * MM, FS = 8, LH = 10;
+  const base = [['Stato', 58], ['Offerta', 82], ['Data', 48], ['Cliente', 160], ['Importo', 66], ['Validità', 56], ['Oggetto', 122]];
+  const tail = december ? [['Persa (motivo)', 70], ['Entro 31/12', 50], [`Slitta al ${year + 1} (mese)`, 62]] : [['Esito: persa (motivo) / quando si chiude', 182]];
+  const cols = []; let x = L;
+  for (const [t, w] of [...base, ...tail]) { cols.push({ t, x, w }); x += w; }
+  const tableW = x - L;
+  let y = 0;
+
+  const top = first => {
+    y = 10 * MM;
+    if (first && header) y += doc.image(header, L, y, 150 * MM) + 5 * MM;
+    else if (first) { doc.text(L, y + 14, 'NORDTEX', { size: 18, bold: true, color: NT }); y += 24; }
+    if (first) {
+      doc.text(L, y + 12, `Controllo offerte aperte${month ? ' di ' + month : ''} · ${g.agent}`, { size: 14, bold: true });
+      y += 22;
+      const c = g.counts || {};
+      doc.text(L, y + 9, `Al ${itDate(today)} · ${g.rows.length} offerte aperte per ${eur(g.total)} · scadute ${c.scaduta || 0} · in scadenza entro 15 giorni ${c['in scadenza'] || 0} · aperte ${c.aperta || 0}` + (reply ? ` · risposta entro ${reply}` : ''), { size: 9 });
+      y += 16;
+      const ask = december
+        ? `Per ogni offerta segna se è persa (e perché: prezzo, concorrente, cantiere fermo o altro), se la chiudiamo entro il 31 dicembre (con l'ordine che ti aspetti) o se slitta al ${year + 1} (con il mese). Comprese le offerte fatte dall'ufficio o dalla Direzione sui tuoi clienti.`
+        : 'Per ogni offerta segna se è persa (e perché) o quando pensi di chiuderla. Comprese le offerte fatte dall\'ufficio o dalla Direzione sui tuoi clienti.';
+      for (const ln of wrapText(ask, tableW, 9)) { doc.text(L, y + 9, ln, { size: 9 }); y += 11; }
+      y += 6;
+    } else y += 4;
+    // intestazione della tabella
+    const hh = Math.max(...cols.map(c => wrapText(c.t, c.w - 6, FS, true).length)) * LH + 6;
+    doc.rect(L, y, tableW, hh, 0.88);
+    for (const c of cols) wrapText(c.t, c.w - 6, FS, true).forEach((ln, i) => doc.text(c.x + 3, y + 4 + FS + i * LH, ln, { size: FS, bold: true }));
+    y += hh;
+    doc.line(L, y, L + tableW, y, 0.6);
+  };
+
+  top(true);
+  if (!g.rows.length) doc.text(L, y + 16, 'Nessuna offerta aperta sui tuoi clienti, né nell\'HUB né in RADIX.', { size: 10 });
+  let prevState = null;
+  for (const r of g.rows) {
+    const cells = [
+      { s: r.state, bold: true, color: r.state === 'scaduta' ? RED : r.state === 'in scadenza' ? ORANGE : null },
+      { s: `${r.origin} ${r.number}` }, { s: itDate(r.date) },
+      { s: r.customerName + (r.city ? ' · ' + r.city : '') }, { s: eur(r.total), right: true },
+      { s: r.validUntil ? (r.state === 'scaduta' ? 'scaduta il ' : 'fino al ') + itDate(r.validUntil) : 'non indicata' },
+      { s: r.subject || '' }];
+    const wrapped = cells.map((c, i) => wrapText(c.s, cols[i].w - 6, FS, !!c.bold).slice(0, 4));
+    const rh = Math.max(2, ...wrapped.map(w => w.length)) * LH + 6;   // almeno due righe: spazio per scrivere l'esito a mano
+    if (y + rh > BOTTOM) { doc.addPage(); top(false); prevState = null; }
+    if (prevState && prevState !== r.state) doc.line(L, y, L + tableW, y, 1.2);
+    wrapped.forEach((lines, i) => lines.forEach((ln, k) => {
+      const c = cells[i], col = cols[i];
+      doc.text(c.right ? col.x + col.w - 3 : col.x + 3, y + 4 + FS + k * LH, ln, { size: FS, bold: !!c.bold, color: c.color, align: c.right ? 'right' : 'left' });
+    }));
+    for (const c of cols.slice(base.length)) doc.line(c.x, y, c.x, y + rh, 0.3, 0.6);   // caselle da compilare
+    doc.line(L + tableW, y, L + tableW, y + rh, 0.3, 0.6);
+    y += rh;
+    doc.line(L, y, L + tableW, y, 0.3, 0.6);
+    prevState = r.state;
+  }
+  // piè di pagina su ogni pagina
+  const n = doc.pages.length;
+  doc.pages.forEach((p, i) => {
+    doc.cur = p;
+    doc.text(L, doc.H - 8 * MM, `NORDTEX · Direzione commerciale · controllo offerte aperte per ${g.agent}`, { size: 7, color: [110, 110, 110] });
+    doc.text(R, doc.H - 8 * MM, `Preparato il ${itDate(today)} · pag. ${i + 1} / ${n}`, { size: 7, align: 'right', color: [110, 110, 110] });
+  });
+  doc.cur = doc.pages[doc.pages.length - 1];
+  return { bytes: doc.output(), fileName: offerCheckFileName(g, today) };
+}
+
+return { offerCheckFileName, offerCheckPdf };
 })();
 __m["js/core/call.js"] = (function () {
 // «Telefonata» con il commerciale (17/11/2026, Tommaso): durante la telefonata del lunedì (fascia 1) o ogni 2-3 settimane (fascia 2)
@@ -13745,12 +13850,13 @@ const { buildNetworkSheets, exportFileName, agentOf, actionCustomer, actionTitle
 const { buildXlsx } = __m["js/core/xlsx-write.js"];
 const { buildOfferCheck, offerCheckMail, SOON_DAYS } = __m["js/core/offer-check.js"];
 const { mailtoUrl, openMailto } = __m["js/core/mailto.js"];
+const { offerCheckPdf } = __m["js/core/offer-check-pdf.js"];
 const { REASONS, nextCallDate, callActions, postponements, applyCheck, callSummary } = __m["js/core/call.js"];
 const { O2O_FASCE, o2oState, proposePoints, monthFacts, o2oMinutes } = __m["js/core/one2one.js"];
 const { accepted, networkOrder } = __m["js/core/ss-accept.js"];
 const { agentReportData } = __m["js/core/agent-report.js"];
 const { meridianUpdate } = __m["js/core/meridian-export.js"];
-const { OFFER_HEADER } = __m["js/brand-assets.js"];
+const { OFFER_HEADER, OFFER_HEADER_JPG } = __m["js/brand-assets.js"];
 const { isIntercompany } = __m["js/core/company-photo.js"];
 // 17/11 «Scheda rete»: file Excel per la chat Rete (telefonate del lunedì, affiancamenti). Solo Tommaso, non chi ha la sola lettura.
 async function exportNetwork(app, d, label = null, btn = null) {
@@ -14014,23 +14120,35 @@ async function offerCheckDialog(app, g) {
   if (app.session.strategyViewer) { await modal(`Offerte aperte · ${displayName(g.agent)}`, list, [{ label: 'Chiudi', value: true }]); return; }
   const reply = h('input', { placeholder: 'es. lunedì 14 dicembre' });
   const dec = h('input', { type: 'checkbox', checked: now.getMonth() === 11 });
-  const ta = h('textarea', { rows: 14 });
-  const fill = () => { ta.value = offerCheckMail(g, { month: mon, reply: reply.value.trim(), december: dec.checked, year: now.getFullYear() }).body; };
-  reply.oninput = fill; dec.onchange = fill; fill();
+  const att = h('input', { type: 'checkbox', checked: g.rows.length > 0 });   // 04/12 (Tommaso): elenco in PDF da allegare
+  const ta = h('textarea', { rows: 10 });
+  const opts = () => ({ month: mon, reply: reply.value.trim(), december: dec.checked, year: now.getFullYear() });
+  const fill = () => { ta.value = offerCheckMail(g, { ...opts(), attached: att.checked }).body; };
+  reply.oninput = fill; dec.onchange = fill; att.onchange = fill; fill();
   const subject = offerCheckMail(g, { month: mon }).subject;
   const emails = await (app.store.agentEmails ? app.store.agentEmails().catch(() => []) : []);
   const to = (emails.find(e => agentOf(e.label) === g.agent) || {}).email || '';
   const copy = async () => { try { await navigator.clipboard.writeText(ta.value); return true; } catch { ta.select(); return false; } };
+  const savePdf = () => {
+    const r = offerCheckPdf(g, { ...opts(), today: today(), header: OFFER_HEADER_JPG });
+    const url = URL.createObjectURL(new Blob([r.bytes], { type: 'application/pdf' }));
+    const a = h('a', { href: url, download: r.fileName }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000);
+    return r.fileName;
+  };
   await modal(`Offerte aperte · ${displayName(g.agent)} · ${g.rows.length}`, h('div', { class: 'form' }, list,
     field('Risposta entro', reply), h('label', { class: 'check' }, dec, ' Fine anno: chiedi persa / entro il 31 dicembre / slitta al prossimo anno'),
+    h('label', { class: 'check' }, att, ' Elenco in PDF da allegare (nella mail solo il testo breve)'),
     field('Testo della mail (la firma la mette Outlook)', ta, to ? 'A: ' + to : 'Email del commerciale non trovata: la scrivi tu in Outlook')),
     [{ label: 'Chiudi', value: true },
      { label: 'Copia testo', run: async () => { toast(await copy() ? 'Testo copiato' : 'Seleziona il testo e copialo'); return false; } },
+     { label: 'Scarica PDF', run: async () => { try { toast('PDF salvato: ' + savePdf()); } catch (e) { toast(e.message, 'error'); } return false; } },
      { label: 'Apri mail', primary: true, run: async () => {
+       let file = '';
+       if (att.checked) { try { file = savePdf(); } catch (e) { toast(e.message, 'error'); return false; } }
        const long = ta.value.length > 1800;   // mailto lungo: Outlook per Windows lo tronca; il testo va incollato
        if (long) await copy();
        openMailto(mailtoUrl({ to: to ? [to] : [], subject, body: long ? '' : ta.value }));
-       if (long) toast('Elenco lungo: il testo è copiato, incollalo nella mail');
+       toast(file ? `PDF salvato in Download («${file}»): trascinalo nella mail` : long ? 'Elenco lungo: il testo è copiato, incollalo nella mail' : 'Mail aperta');
        return false; } }]);
 }
 
