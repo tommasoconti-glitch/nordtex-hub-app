@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: https://tile.openstreetmap.org; font-src data:; media-src blob:; connect-src 'self' https://lwjpkmwakpnhmdnvhewb.supabase.co https://nominatim.openstreetmap.org https://router.project-osrm.org; base-uri 'none'; form-action 'none'">
-<meta name="ntx-build" content="1a06c924cf8a">
+<meta name="ntx-build" content="19d1b4ced840">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#ffffff">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -204,6 +204,8 @@ mark{background:#fff1a8;color:inherit;border-radius:2px;padding:0 1px}
 .tp-km{display:flex;flex-direction:column;gap:6px;font-size:.88rem}
 .tp-km-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap} .tp-km-row input{width:100px}
 .tp-partial{margin:8px 0;padding:8px 10px;border:1px dashed var(--line);border-radius:8px;display:flex;flex-direction:column;gap:4px}
+.tp-legs{margin-top:8px;padding-top:6px;border-top:1px solid var(--line)} .tp-legs .list{margin:4px 0} .tp-leg{display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap;padding:4px 0}
+.tp-leg>div:first-child{min-width:0;flex:1} .tp-legs .btn.ghost{padding:2px 8px}
 .tp-cost{margin:0} .tp-cost strong{font-size:1.15rem}
 .table.compact td,.table.compact th{padding:6px 8px;font-size:.85rem}
 .table tr.cur td{background:#f5f7fa}
@@ -1224,7 +1226,7 @@ h1 + .fix-note{margin:-4px 0 4px}
 }
 
 </style>
-<script>window.NTX_CONFIG = {"mode":"supabase","build":"online","supabaseUrl":"https://lwjpkmwakpnhmdnvhewb.supabase.co","supabaseKey":"sb_publishable_ZUOI7VornVnuxU8zMJpL2w_EooZZob8","buildId":"1a06c924cf8a"};</script>
+<script>window.NTX_CONFIG = {"mode":"supabase","build":"online","supabaseUrl":"https://lwjpkmwakpnhmdnvhewb.supabase.co","supabaseKey":"sb_publishable_ZUOI7VornVnuxU8zMJpL2w_EooZZob8","buildId":"19d1b4ced840"};</script>
 </head>
 <body>
 <div id="app"><div class="login"><p class="muted">Caricamento…</p></div></div>
@@ -6975,11 +6977,11 @@ function quoteCommission(q, rules, assignee) {
 return { unitCost, INBOUND_FREIGHT, inboundFreight, quoteMargin, validateBands, DEFAULT_COMMISSION_RULES, effectiveRules, bandsFor, commissionRate, quoteCommission };
 })();
 __m["js/core/logistics.js"] = (function () {
-// Logistica offerte: regole di trasporto del Listino NORDTEX n.05 (01/10/2026), riempimento del mezzo,
+// Logistica offerte: regole di trasporto del Listino NORDTEX n.06 (in vigore dal 01/12/2026; pagine del n.06, 04/12), riempimento del mezzo,
 // incidenza del trasporto per m², m³ e bancale, quantità per completare il carico.
 // Ogni regola riporta la pagina del listino. Dove il listino non dà una tariffa, il risultato è "quotazione ufficio" (mai zero).
 const { regionOf } = __m["js/core/geo.js"];
-const LISTINO = 'Listino NORDTEX n.05 del 01/10/2026';
+const LISTINO = 'Listino NORDTEX n.06 del 01/12/2026';
 const BRENNERO = { name: 'Passo del Brennero', lat: 47.0026, lon: 11.5058 };
 
 // Corridoi obbligati del bilico dopo il Brennero (02/11, segnalazione Christian: per Vignole BL il calcolo passava
@@ -7015,11 +7017,11 @@ const routeVia = (prov, destLat, origin, destLon = null) => [...(ORIGIN_VIA[orig
 
 // Luoghi di carico con tariffa a km (indirizzi dal listino)
 const ORIGINS = {
-  policell: { name: 'Policell', address: 'Gewerbestrasse 10, 3375 Krummnussbaum, Austria', page: 43 },
+  policell: { name: 'Policell', address: 'Gewerbestrasse 10, 3375 Krummnussbaum, Austria', page: 39 },
   // 02/11: coordinate del piazzale di carico date da Tommaso (Google Maps): il calcolo km non dipende più dalla ricerca dell'indirizzo
-  staudacher: { name: 'Staudacher Ziegel', address: 'St. Leonhard Strasse 25, 86483 Balzhausen, Germany', page: 95, lat: 48.236468, lon: 10.494424 },
-  leipfinger: { name: 'Leipfinger Bader', address: 'Ziegeleistrasse 15, 84172 Vatersdorf, Germany', page: 102 },
-  leipfingerFilled: { name: 'Leipfinger Bader (blocchi riempiti)', address: 'Äussere Freisinger Strasse 31, 84048 Puttenhausen, Germany', page: 102 },
+  staudacher: { name: 'Staudacher Ziegel', address: 'St. Leonhard Strasse 25, 86483 Balzhausen, Germany', page: 91, lat: 48.236468, lon: 10.494424 },
+  leipfinger: { name: 'Leipfinger Bader', address: 'Ziegeleistrasse 15, 84172 Vatersdorf, Germany', page: 101 },
+  leipfingerFilled: { name: 'Leipfinger Bader (blocchi riempiti)', address: 'Äussere Freisinger Strasse 31, 84048 Puttenhausen, Germany', page: 101 },
 };
 
 // [regioni, carico completo €, parziale ≥12 bancali € (null = non pubblicato)]
@@ -7056,29 +7058,30 @@ function loadCapacity(p, regime = regimeFor(p)) {
 }
 function regimeFor(p) {
   const prod = up(p.producer), fam = String(p.family || ''), txt = up([p.description, p.subfamily].join(' '));
-  if (prod === 'NATURHELD') return { id: 'naturheld', kind: 'zone', label: 'Fibra di legno NATURHELD · consegna diretta dal produttore', page: 11, table: ZONES_NATURHELD, loadM3: 70, minPartial: 12, secondKm: 2 };
-  if (prod === 'STEICO') return { id: 'steico', kind: 'zone', label: 'Fibra di legno STEICO · consegna diretta dal produttore', page: 28, table: ZONES_OTHER, loadM3: 70, minPartial: 12, secondKm: 2 };
-  if (fam === 'Legno microlamellare') return { id: 'microlamellare', kind: 'zone', label: 'Legno microlamellare · consegna diretta dal produttore', page: 73, table: ZONES_OTHER, loadM3: 70, minPartial: 12, secondKm: 2, note: 'Sovrapprezzo € 100/consegna per quantità inferiori al pacco completo (pag. 73)' };
+  if (prod === 'NATURHELD') return { id: 'naturheld', kind: 'zone', label: 'Fibra di legno NATURHELD · consegna diretta dal produttore', page: 12, table: ZONES_NATURHELD, loadM3: 70, minPartial: 12, secondKm: 2 };
+  if (prod === 'STEICO') return { id: 'steico', kind: 'zone', label: 'Fibra di legno STEICO · consegna diretta dal produttore', page: 29, table: ZONES_OTHER, loadM3: 70, minPartial: 12, secondKm: 2 };
+  if (fam === 'Legno microlamellare') return { id: 'microlamellare', kind: 'zone', label: 'Legno microlamellare · consegna diretta dal produttore', page: 70, table: ZONES_OTHER, loadM3: 70, minPartial: 12, secondKm: 2, note: 'Sovrapprezzo € 100/consegna per quantità inferiori al pacco completo (pag. 70)' };
   if (prod === 'HOLCIM' && fam === 'Lana minerale') return { id: 'lana', kind: 'm3zone', label: 'Lana minerale Holcim · consegna diretta, carico completo 76 m³', page: 36, loadM3: 76 };
   if (/POLICELL|VITREX/.test(txt) && fam === 'Vetro cellulare') {
     // pag. 43: la tariffa 2,10 €/km è per i BigBag su centinato (22 BigBag da 3 m³); lo sfuso viaggia solo su walking floor (3,10 €/km)
-    if (/SFUS/.test(txt)) return { id: 'policell-sfuso', kind: 'km', label: 'Vetro cellulare sfuso · walking floor, tariffa a km', page: 43, origin: ORIGINS.policell, rates: { walkingfloor: 3.1 }, fixedVehicle: 'walkingfloor', loadM3: 90,
-      warn: 'Sfuso solo su walking floor (3,10 €/km, pag. 43); capienza 90 m³ (confermata dall\'ufficio 03/11): conferma sempre con l\'ufficio', note: 'Gennaio e agosto prezzi variabili' };
-    return { id: 'policell', kind: 'km', label: 'Vetro cellulare BigBag · tariffa a km', page: 43, origin: ORIGINS.policell, rates: { centinato: 2.1, walkingfloor: 3.1 }, loadM3: 66, note: 'Massimo 22 BigBag da 3 m³ per autoarticolato; gennaio e agosto prezzi variabili' };
+    if (/SFUS/.test(txt)) return { id: 'policell-sfuso', kind: 'km', label: 'Vetro cellulare sfuso · walking floor, tariffa a km', page: 39, origin: ORIGINS.policell, rates: { walkingfloor: 3.1 }, fixedVehicle: 'walkingfloor', loadM3: 90,
+      warn: 'Sfuso solo su walking floor (3,10 €/km: tariffa del listino n.05, nel n.06 pag. 39 «da chiarire»); capienza 90 m³ (confermata dall\'ufficio 03/11): conferma sempre con l\'ufficio', note: 'Gennaio e agosto prezzi variabili' };
+    return { id: 'policell', kind: 'km', label: 'Vetro cellulare BigBag · tariffa a km', page: 39, origin: ORIGINS.policell, rates: { centinato: 2.1, walkingfloor: 3.1 }, loadM3: 66, note: 'Massimo 22 BigBag da 3 m³ per autoarticolato; gennaio e agosto prezzi variabili' };
   }
   // 06/11 (decisione Tommaso, dopo il confronto con l'ufficio): V600 dal deposito di Inverigo in groupage con corriere,
   // 80 € a bancale (costo reale ~73 € per Verona), Nord Italia, fino a 6 bancali; oltre conviene un bilico: quotazione ufficio
-  if (fam === 'Vetro cellulare' && /\bV600\b/.test(txt)) return { id: 'v600', kind: 'pallet', label: 'Vetro cellulare V600 · groupage con corriere dal deposito di Inverigo', page: 45,
+  if (fam === 'Vetro cellulare' && /\bV600\b/.test(txt)) return { id: 'v600', kind: 'pallet', label: 'Vetro cellulare V600 · groupage con corriere dal deposito di Inverigo', page: 41,
     perPallet: 80, maxPallets: 6, regions: NORTH, warn: 'Groupage con corriere: stima da confermare con l\'ufficio',
-    note: '80 € a bancale, Nord Italia, fino a 6 bancali; oltre si valuta un bilico con l\'ufficio. Ogni bancale V600 comporta anche il bancale Euro (20 €, listino pag. 45)' };
-  if (fam === 'Canapa' && unit(p.saleUnit) === 'M2') return { id: 'canapa', kind: 'north', label: 'Canapa · franco destino Nord Italia per carichi completi', page: 31, regions: NORTH,
+    note: '80 € a bancale, Nord Italia, fino a 6 bancali; oltre si valuta un bilico con l\'ufficio. Ogni bancale V600 comporta anche il bancale Euro (20 €, listino pag. 41)' };
+  if (fam === 'Canapa' && unit(p.saleUnit) === 'M2') return { id: 'canapa', kind: 'north', label: 'Canapa · franco destino Nord Italia per carichi completi', page: 32, regions: NORTH,
     note: 'Carichi completi diretti franco destino nel Nord Italia; ordine minimo per consegna diretta 5 bancali; altrimenti franco partenza deposito previa verifica giacenze (pag. 31)' };
   // VAKUM: nessuna regola (02/11 Christian: "togli la regola dei 2.000 €, se c'è fa fede il listino"; il listino n.05 non ha tariffe) → quotazione ufficio
   if (fam === 'Blocchi in laterizio') {
-    const leip = prod === 'UNIPOR' || Number(p.page) >= 96;
+    // 04/12: col listino n.06 gli Unipor sono alle pag. 92-99 e Staudacher alle 82-91: decide il produttore; la pagina solo per gli accessori senza produttore
+    const leip = prod === 'UNIPOR' || (prod !== 'STAUDACHER' && Number(p.page) >= 96);
     // pag. 102: i blocchi riempiti Unipor (Silvacor = fibra di legno, Coriso = granulato minerale) si caricano a Puttenhausen
     const filled = /RIEMPIT|SILVACOR|CORISO/.test(txt);
-    return { id: leip ? 'leipfinger' : 'staudacher', kind: 'km', label: `Blocchi in laterizio ${leip ? 'Leipfinger Bader' : 'Staudacher'} · tariffa a km`, page: leip ? 102 : 95,
+    return { id: leip ? 'leipfinger' : 'staudacher', kind: 'km', label: `Blocchi in laterizio ${leip ? 'Leipfinger Bader' : 'Staudacher'} · tariffa a km`, page: leip ? 101 : 91,
       origin: leip ? (filled ? ORIGINS.leipfingerFilled : ORIGINS.leipfinger) : ORIGINS.staudacher, rates: { centinato: 2.1 }, maxPallets: 36, maxKg: 24000, fullPallets: true, note: 'Vendita solo a bancali completi; massimo 24 t oppure 36 bancali; gennaio e agosto prezzi variabili' };
   }
   return null;
@@ -7207,14 +7210,22 @@ function groupCost(regime, { fraction, pallets, m3, amount }, ctx) {
 
 const r2 = n => Math.round(n * 100) / 100;
 
-// Piano di trasporto dell'offerta: lines = [{ product, qty }], ctx = { prov, km: {originId: km}, vehicleType }
+// 04/12 (Tommaso): un'offerta può avere più trasporti (più produttori, depositi, produttore + deposito): ognuno è un gruppo a sé,
+// con il suo importo calcolato oppure scritto a mano (ctx.manual = { chiave gruppo: € }); MANUAL_KEY raccoglie le righe senza tariffa
+// nel listino e quelle che partono da un deposito NORDTEX (riga con fromDepot). Il totale è la somma dei trasporti.
+const MANUAL_KEY = 'deposito';
+const MANUAL_REGIME = { id: 'deposito', kind: 'manual', label: 'Dal deposito NORDTEX o senza tariffa nel listino · importo scritto a mano', page: null };
+const manualOf = (ctx, key) => { const v = ctx.manual?.[key]; return v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) || Number(v) < 0 ? null : Number(v); };
+
+// Piano di trasporto dell'offerta: lines = [{ product, qty, fromDepot? }], ctx = { prov, km: {originId: km}, vehicleType, manual }
 function planTransport(lines, ctx = {}) {
   const region = regionOf(ctx.prov);
   const groups = new Map(), office = [];
   for (const [i, l] of lines.entries()) {
     if (l.skip) continue;   // 12/11: riga con trasporto compreso nel prezzo (Policell dal deposito)
-    const reg = regimeFor(l.product);
-    if (!reg) { office.push({ index: i, description: l.product.description, reason: 'Nessuna tariffa nel listino: quotazione ufficio' }); continue; }
+    const reg = l.fromDepot ? null : regimeFor(l.product);
+    if (!reg) { office.push({ index: l.qi ?? i, description: l.product.description, qty: l.qty, unit: unit(l.product.saleUnit), fromDepot: !!l.fromDepot,
+      reason: l.fromDepot ? 'Parte da un deposito NORDTEX: importo da scrivere a mano' : 'Nessuna tariffa nel listino: quotazione ufficio' }); continue; }
     const key = reg.id + (reg.origin ? ':' + reg.origin.address : '');
     if (!groups.has(key)) groups.set(key, { key, regime: reg, lines: [] });
     groups.get(key).lines.push({ index: l.qi ?? i, product: l.product, qty: l.qty, amount: l.amount, load: lineLoad(l.product, l.qty, reg) });
@@ -7227,7 +7238,9 @@ function planTransport(lines, ctx = {}) {
     const occ = { fraction: sum('fraction'), pallets: g.lines.every(x => x.load.pallets !== null) ? sum('pallets') : null, m3: g.lines.every(x => x.load.m3 !== null) ? sum('m3') : null,
       amount: g.lines.every(x => Number.isFinite(x.amount)) ? g.lines.reduce((s, x) => s + x.amount, 0) : null };
     const c = { region, prov: ctx.prov, km: ctx.km?.[reg.origin?.address] ?? ctx.kmAll, vehicleType: ctx.vehicleType || 'centinato', partialPct: ctx.partial?.[reg.origin?.address] ?? null };
-    const res = known ? groupCost(reg, occ, c) : { cost: null, reason: g.lines.find(x => x.load.fraction === null).load.reason };
+    const auto = known ? groupCost(reg, occ, c) : { cost: null, reason: g.lines.find(x => x.load.fraction === null).load.reason };
+    const man = manualOf(ctx, g.key);
+    const res = man === null ? auto : { ...auto, cost: man, manual: true, autoCost: auto.cost, detail: 'importo scritto a mano' + (auto.cost !== null ? ` (dal listino sarebbe ${auto.cost.toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €)` : ''), reason: '', partialPct: null };
     // incidenza per riga, in proporzione all'ingombro
     const perLine = g.lines.map(x => {
       const share = res.cost !== null && occ.fraction > 0 ? res.cost * (x.load.fraction / occ.fraction) : null;
@@ -7270,12 +7283,26 @@ function planTransport(lines, ctx = {}) {
       }
     }
     out.push({ key: g.key, regime: reg, occupancy: occ, fill: occ.fraction - Math.floor(occ.fraction - 1e-6), vehicles: res.vehicles ?? Math.max(1, Math.ceil(occ.fraction - 1e-6)),
-      cost: res.cost === null ? null : r2(res.cost), perVehicle: res.perVehicle ?? null, partialPct: res.partialPct ?? null, detail: res.detail || '', reason: res.reason || '', warn: [reg.warn, res.warn].filter(Boolean).join('; '), lines: perLine,
+      cost: res.cost === null ? null : r2(res.cost), manual: !!res.manual, autoCost: res.manual ? (res.autoCost ?? null) : undefined, perVehicle: res.manual ? null : res.perVehicle ?? null, partialPct: res.partialPct ?? null, detail: res.detail || '', reason: res.reason || '',
+      warn: res.manual ? `${reg.label.split(' · ')[0]}: importo scritto a mano` : [reg.warn, res.warn].filter(Boolean).join('; '), lines: perLine,
       main: main ? { index: main.index, description: main.product.description, unit: unit(main.product.saleUnit), palletQuantity: main.product.palletQuantity } : null, scenarios,
       basis: [...new Set(g.lines.map(x => x.load.basis).filter(Boolean))].join(', ') });
   }
-  const total = out.every(g => g.cost !== null) && !office.length ? r2(out.reduce((s, g) => s + g.cost, 0)) : null;
-  return { groups: out, office, total, complete: total !== null, source: LISTINO };
+  // righe senza tariffa o dal deposito: un trasporto a sé, valido solo con l'importo scritto a mano
+  let rest = office;
+  if (office.length) {
+    const man = manualOf(ctx, MANUAL_KEY);
+    if (man !== null) {
+      out.push({ key: MANUAL_KEY, regime: MANUAL_REGIME, occupancy: { fraction: 0, pallets: null, m3: null, amount: null }, fill: 0, vehicles: null, cost: r2(man), manual: true, perVehicle: null, partialPct: null,
+        detail: 'importo scritto a mano', reason: '', warn: 'Trasporto dal deposito o senza tariffa: importo scritto a mano',
+        lines: office.map(o => ({ index: o.index, description: o.description, unit: o.unit, qty: o.qty, fromDepot: o.fromDepot, share: null, perUnit: null, perM3: null, perPallet: null })),
+        main: null, scenarios: [], basis: '' });
+      rest = [];
+    }
+  }
+  const total = out.every(g => g.cost !== null) && !rest.length ? r2(out.reduce((s, g) => s + g.cost, 0)) : null;
+  const partial = r2(out.reduce((s, g) => s + (g.cost ?? 0), 0));
+  return { groups: out, office: rest, total, partial, complete: total !== null, source: LISTINO };
 }
 
 // Riempimento leggibile: mezzi pieni + ultimo mezzo (bancali presenti/capienza) e bancali mancanti per completarlo
@@ -7309,7 +7336,7 @@ function transportVerdict(plan) {
     if (g.cost !== null && g.warn) warn.push(g.warn);
     for (const l of g.lines) if (l.reason) warn.push(`${l.description}: ${l.reason}`);
   }
-  for (const o of plan.office) reasons.push(`${o.description}: nessuna tariffa nel listino`);
+  for (const o of plan.office) reasons.push(`${o.description}: ${o.fromDepot ? 'parte da un deposito, importo da scrivere' : 'nessuna tariffa nel listino'}`);
   if (reasons.length) return { level: 'red', amount: null, reasons };
   if (waitingKm) return { level: 'km', amount: null, reasons: [] };
   return { level: warn.length ? 'yellow' : 'green', amount: plan.total, reasons: warn };
@@ -7328,7 +7355,7 @@ function googleMapsUrl(origin, destination, { prov, corridor } = {}) {
 // 13/11: percentuali del mezzo parziale con doppio scarico salvate nell'offerta (q.logistics.partial = { indirizzo carico: { pct, by, at } })
 const partialMap = q => Object.fromEntries(Object.entries(q?.logistics?.partial || {}).filter(([, v]) => v && v.pct > 0 && v.pct < 100).map(([k, v]) => [k, v.pct]));
 
-return { LISTINO, BRENNERO, CORRIDORS, corridorFor, ORIGIN_VIA, routeVia, ORIGINS, GLUE_PALLET, glueKg, hasGlue, loadCapacity, regimeFor, isBlockAccessory, volumeM3, lineLoad, m3ZoneRate, planTransport, fillSummary, transportVerdict, googleMapsUrl, partialMap };
+return { LISTINO, BRENNERO, CORRIDORS, corridorFor, ORIGIN_VIA, routeVia, ORIGINS, GLUE_PALLET, glueKg, hasGlue, loadCapacity, regimeFor, isBlockAccessory, volumeM3, lineLoad, m3ZoneRate, MANUAL_KEY, MANUAL_REGIME, planTransport, fillSummary, transportVerdict, googleMapsUrl, partialMap };
 })();
 __m["js/core/route.js"] = (function () {
 // Distanza stradale (sola andata) dal luogo di carico al cliente, con passaggio obbligato dal Brennero.
@@ -7431,7 +7458,7 @@ __m["js/views/transport-panel.js"] = (function () {
 // Riquadro "Trasporto e carico" dell'offerta: regole del listino, km via Brennero, riempimento del mezzo,
 // incidenza per m² / m³ / bancale, quantità consigliate per mezzo carico e carico completo.
 const { h, fill, eur, num, toast } = __m["js/ui.js"];
-const { planTransport, googleMapsUrl, fillSummary, transportVerdict, corridorFor, CORRIDORS, ORIGIN_VIA, partialMap } = __m["js/core/logistics.js"];
+const { planTransport, googleMapsUrl, fillSummary, transportVerdict, corridorFor, CORRIDORS, ORIGIN_VIA, partialMap, MANUAL_KEY } = __m["js/core/logistics.js"];
 const { canSetDepotPrice, splitForPickup, PICKUP_SPLIT_MAX_PCT, depotPriceFor } = __m["js/core/product-fixes.js"];
 const { kmViaBrennero, addressVariants } = __m["js/core/route.js"];
 const { lineAmount } = __m["js/core/pricing.js"];
@@ -7514,11 +7541,12 @@ function transportPanel(app, q, byId, { locked, mark, onApply, onEditFreight = n
     const auto = q.freight === null || q.freight === undefined || q.freightAuto;
     if (!auto) return;
     if ((v.level === 'green' || v.level === 'yellow') && v.amount !== null) {
-      const note = 'Trasporto da listino n.05: ' + plan.groups.map(g => `${g.regime.label.split(' · ')[0]} ${g.detail}`).join('; ') + (v.level === 'yellow' ? ' — stima da confermare' : '');
+      const note = 'Trasporto da listino n.06: ' + plan.groups.map(g => `${g.regime.label.split(' · ')[0]} ${g.detail}`).join('; ') + (v.level === 'yellow' ? ' — stima da confermare' : '');
       // 06/11 (Tommaso): righe trasporto nel documento = una per ogni trasporto (luogo di carico), con i mezzi:
       // mezzi pieni N88079 «carico completo», mezzo non pieno N14126 «carico diretto parziale», groupage V600 a bancale
       const parts = plan.groups.filter(g => g.cost > 0).map(g => {
         const fs = g.regime.kind === 'km' ? fillSummary(g) : null;
+        if (g.manual) return { label: g.key === MANUAL_KEY ? (g.lines.length <= 2 ? g.lines.map(x => x.description).join(' e ') : 'dal deposito NORDTEX') : g.regime.label.split(' · ')[0], kind: 'manual', cost: g.cost, vehicles: null, fullVehicles: null, vehicle: null, pallets: null, perPallet: null, lines: g.lines.map(x => x.index) };
         return { label: g.regime.label.split(' · ')[0], kind: g.regime.kind, cost: g.cost,
           vehicles: g.regime.kind === 'km' ? g.vehicles : null, fullVehicles: g.partialPct ? g.vehicles - 1 : fs ? (fs.allFull || fs.missingPallets === 0 ? fs.vehicles : fs.full) : null,
           ...(g.partialPct ? { partialPct: g.partialPct, perVehicle: g.perVehicle } : {}),
@@ -7535,11 +7563,47 @@ function transportPanel(app, q, byId, { locked, mark, onApply, onEditFreight = n
     const c = q.customer || {}, site = q.delivery.mode === 'cantiere';
     const where = site ? 'Scarico in cantiere: ' + (siteText(q.delivery).replace(/\n/g, ' – ') || 'indirizzo da completare') : 'Scarico dal cliente: ' + [c.street, [c.cap, c.city, c.prov ? `(${c.prov})` : ''].filter(Boolean).join(' ')].filter(Boolean).join(', ');
     const rows = q.lines.filter(l => !l.pickup && !l.depotPrice).map(l => `- ${l.description}: ${num(l.qty, 2)} ${String(l.unit || '').toLowerCase()}`);
-    const noRate = plan?.office?.length ? ['', 'Senza tariffa nel listino: ' + plan.office.map(o => o.description).join('; ')] : [];
+    const noRate = plan?.office?.length ? ['', 'Senza tariffa nel listino o in partenza da un deposito: ' + plan.office.map(o => o.description).join('; ')] : [];
+    const missing = (plan?.groups || []).filter(g => g.cost === null).map(g => g.regime.label.split(' · ')[0]);
+    if (missing.length) noRate.push('', 'Trasporti da quotare: ' + missing.join('; '));
     const body = ['Ciao,', '', `mi serve il prezzo del trasporto per l'offerta ${q.number || '(non ancora salvata)'} a ${c.name || ''}.`, '', where, '', 'Articoli:', ...rows, ...noRate, '', 'Grazie', app.session.name || ''].join('\n');
     openMailto(mailtoUrl({ to: [ORDER_OFFICE_EMAIL], subject: `Quotazione trasporto${q.number ? ' – offerta ' + q.number : ''} – ${c.name || ''}`, body }));
   }
   const unitLbl = u => ({ M2: 'm²', M3: 'm³', ML: 'ml' }[u] || String(u || '').toLowerCase());
+  // 04/12 (Tommaso): più trasporti nella stessa offerta (più produttori, depositi, produttore + deposito): uno per riga,
+  // con l'importo calcolato dal listino oppure scritto a mano solo per quel trasporto; il totale in offerta è la somma.
+  const setManual = (key, val) => {
+    q.logistics.manual = { ...(q.logistics.manual || {}) };
+    const n = String(val ?? '').trim() === '' ? null : Number(String(val).replace(/\./g, '').replace(',', '.'));
+    if (n === null) delete q.logistics.manual[key];
+    else if (Number.isFinite(n) && n >= 0) q.logistics.manual[key] = Math.round(n * 100) / 100;
+    else { toast('Importo non valido', 'error'); return; }
+    mark(); redraw();
+  };
+  const editing = new Set();
+  const amountInput = (key, cur) => h('input', { type: 'text', inputmode: 'decimal', value: cur ?? '', placeholder: '€', disabled: locked, 'aria-label': 'Importo del trasporto', style: { width: '90px' },
+    onchange: e => { editing.delete(key); setManual(key, e.target.value); } });
+  function legsBox(plan) {
+    const legs = plan.groups.length + (plan.office.length ? 1 : 0);
+    if (legs < 2 && !plan.groups.some(g => g.manual) && !plan.office.length) return null;
+    const row = (label, items, cost, key, manual, why) => h('li', { class: 'tp-leg' },
+      h('div', {}, h('strong', {}, label), items ? h('small', { class: 'muted' }, ' · ' + items) : null),
+      h('div', { class: 'tp-km-row' },
+        cost !== null && !editing.has(key) ? [h('strong', {}, eu(cost)), manual ? h('small', { class: 'muted' }, ' scritto a mano') : null,
+          !locked ? h('button', { class: 'btn small ghost', type: 'button', title: 'Scrivi l\'importo di questo trasporto', onclick: () => { editing.add(key); redraw(); } }, '✎') : null,
+          manual && !locked ? h('button', { class: 'btn small ghost', type: 'button', title: 'Torna al calcolo del listino', onclick: () => setManual(key, null) }, '✕') : null]
+        : [amountInput(key, manual ? cost : null), h('small', { class: why ? 'warn-text' : 'muted' }, ' ' + (why || 'scrivi l\'importo e premi Invio'))]));
+    const short = g => g.lines.map(l => l.description).join(', ');
+    return h('div', { class: 'tp-legs' }, h('small', {}, `${legs} ${legs === 1 ? 'trasporto' : 'trasporti'} in questa offerta`),
+      h('ul', { class: 'list' },
+        plan.groups.map(g => row(g.regime.label.split(' · ')[0], short(g), g.cost, g.key, g.manual, g.cost === null ? g.reason : '')),
+        plan.office.length ? row('Dal deposito NORDTEX o senza tariffa', plan.office.map(o => o.description).join(', '), null, MANUAL_KEY, false, 'importo da scrivere (o chiedi all\'ufficio)') : null),
+      h('small', { class: 'muted' }, plan.complete ? `Totale in offerta: ${eu(plan.total)}` : `Calcolato finora: ${eu(plan.partial)}. Il totale entra nell'offerta quando ogni trasporto ha il suo importo.`));
+  }
+  // riga che parte da un deposito NORDTEX invece che dal produttore (o viceversa)
+  const depotToggle = idx => { const l = q.lines[idx]; if (!l || locked) return null;
+    return h('button', { class: 'btn small ghost', type: 'button', title: l.fromDepot ? 'Torna alla consegna dal produttore' : 'Questa riga parte da un deposito NORDTEX',
+      onclick: () => { l.fromDepot = !l.fromDepot; if (!l.fromDepot) delete l.fromDepot; mark(); redraw(); } }, l.fromDepot ? '↩ Dal produttore' : 'Dal deposito'); };
   function verdictBox(plan, v) {
     const g0 = plan.groups.find(g => g.cost !== null && g.lines.length) || null, l0 = g0?.lines[0];
     const per = plan.groups.length === 1 && !plan.office.length && l0 && l0.perUnit !== null && g0.lines.length === 1 ? ` · ${eu(l0.perUnit)}/${unitLbl(l0.unit)}` : '';   // incidenza solo se univoca
@@ -7547,7 +7611,7 @@ function transportPanel(app, q, byId, { locked, mark, onApply, onEditFreight = n
     const hint = fs && fs.missingPallets ? `Per riempire il mezzo: +${fs.missingPallets} ${fs.missingPallets === 1 ? 'bancale' : 'bancali'}${fs.missingQty ? ` (+${qtyFmt(fs.missingQty, fs.unit)})` : ''}` : '';
     const kmErr = [...kmErrors.values()][0];
     const body = {
-      green: [h('strong', {}, v.amount === 0 ? 'Trasporto compreso nel prezzo' : `Trasporto ${eu(v.amount)}`), v.amount === 0 ? '' : per, h('div', { class: 'muted' }, 'Calcolato dal listino n.05 e inserito nell\'offerta.')],
+      green: [h('strong', {}, v.amount === 0 ? 'Trasporto compreso nel prezzo' : `Trasporto ${eu(v.amount)}`), v.amount === 0 ? '' : per, h('div', { class: 'muted' }, 'Calcolato dal listino n.06 e inserito nell\'offerta.')],
       yellow: [h('strong', {}, v.amount === 0 ? 'Trasporto compreso nel prezzo (da confermare)' : `Trasporto stimato ${eu(v.amount)}`), v.amount === 0 ? '' : per, h('div', { class: 'muted' }, 'Inserito nell\'offerta come stima da confermare: ' + v.reasons.join('; '))],
       red: [h('strong', {}, 'Trasporto da quotare dall\'ufficio (0472 847 110)'), h('div', { class: 'muted' }, v.reasons.join('; ')),
         h('div', { class: 'row tp-red-acts' },   // 20/11 (Tommaso: «come faccio a inserire il prezzo del trasporto o a contattare l'ufficio»)
@@ -7557,7 +7621,7 @@ function transportPanel(app, q, byId, { locked, mark, onApply, onEditFreight = n
       km: [h('strong', {}, kmErr ? 'Km non calcolati' : 'Calcolo dei km in corso…'), h('div', { class: 'muted' }, kmErr ? kmErr + '. Inserisci i km sola andata nei dettagli (c\'è il collegamento a Google Maps).' : 'Percorso dal produttore al cliente con passaggio dal Brennero.')],
     }[v.level];
     const icon = { green: '🟢', yellow: '🟡', red: '🔴', km: '⏳' }[v.level];
-    return h('div', { class: 'tp-verdict ' + v.level, role: 'status' }, h('span', { class: 'tp-ico', 'aria-hidden': 'true' }, icon), h('div', {}, body, hint ? h('div', { class: 'tp-hint' }, hint) : null),
+    return h('div', { class: 'tp-verdict ' + v.level, role: 'status' }, h('span', { class: 'tp-ico', 'aria-hidden': 'true' }, icon), h('div', {}, body, hint ? h('div', { class: 'tp-hint' }, hint) : null, legsBox(plan)),
       h('button', { class: 'btn small ghost', 'aria-expanded': String(open), onclick: () => { open = !open; try { localStorage.setItem('ntx-tp-open', open ? '1' : '0'); } catch { /* facoltativo */ } redraw(); } }, open ? 'Nascondi dettagli' : 'Dettagli calcolo'));
   }
 
@@ -7611,6 +7675,11 @@ function transportPanel(app, q, byId, { locked, mark, onApply, onEditFreight = n
   }
   function groupView(g) {
     const reg = g.regime, occ = g.occupancy, pct = Math.min(100, Math.round(g.fill * 100));
+    if (reg.kind === 'manual') return h('div', { class: 'tp-group' }, h('div', { class: 'tp-head' }, h('strong', {}, 'Dal deposito NORDTEX o senza tariffa nel listino')),
+      h('ul', { class: 'list' }, g.lines.map(l => h('li', {}, l.description, l.fromDepot ? depotToggle(l.index) : null))),
+      h('p', { class: 'tp-cost' }, h('strong', {}, eu(g.cost)), ' ', h('span', { class: 'muted' }, g.detail)));
+    const lineSwitch = locked ? null : h('div', { class: 'tp-km-row' }, h('small', { class: 'muted' }, 'Una riga parte da un deposito NORDTEX? '),
+      g.lines.map(l => h('span', {}, h('small', {}, l.description.slice(0, 40) + ' '), depotToggle(l.index))));
     const fs = fillSummary(g);
     const kmBox = reg.kind === 'km' ? h('div', { class: 'tp-km' },
       h('div', { class: 'muted' }, `Carico: ${reg.origin.name}, ${reg.origin.address}`),
@@ -7630,7 +7699,7 @@ function transportPanel(app, q, byId, { locked, mark, onApply, onEditFreight = n
         fs ? h('span', {}, h('strong', {}, fillText(fs)), fs.missingPallets ? ` · per riempire l'ultimo mezzo: +${fs.missingPallets} ${fs.missingPallets === 1 ? 'bancale' : 'bancali'}${fs.missingQty ? ` (+${qtyFmt(fs.missingQty, fs.unit)})` : ''}` : '') : null,
         h('small', { class: 'muted' }, [occ.pallets !== null ? `Totale ${num(occ.pallets, 1)} bancali` : '', occ.m3 !== null ? `${num(occ.m3, 1)} m³` : '', fs?.limit ? `per mezzo: ${fs.limit}` : ''].filter(Boolean).join(' · '),
           '. La barra mostra quanto è pieno l\'ultimo mezzo.')),
-      kmBox, pickupBox(g, fs), partialBox(g, fs),
+      lineSwitch, kmBox, pickupBox(g, fs), partialBox(g, fs),
       g.cost !== null ? h('p', { class: 'tp-cost' }, h('strong', {}, eu(g.cost)), ' ', h('span', { class: 'muted' }, g.detail)) : h('p', { class: 'warn-text' }, g.reason || 'Costo non determinabile'),
       reg.note ? h('small', { class: 'muted' }, reg.note) : null,
       g.cost !== null ? h('div', { class: 'table-wrap' }, h('table', { class: 'table compact' },
@@ -7663,16 +7732,17 @@ function transportPanel(app, q, byId, { locked, mark, onApply, onEditFreight = n
       if ((q.freight === null || q.freight === undefined || q.freightAuto) && q.freight !== 0) { q.freight = 0; q.freightAuto = true; q.freightNote = 'Trasporto compreso nel prezzo da deposito'; q.transportEstimate = null; mark(); onApply('freight'); }
       fill(box, addr, h('p', { class: 'alert info' }, 'Trasporto compreso nel prezzo da deposito (120 €/m³ netto): nessun trasporto in offerta.')); lastPlan = null; return;
     }
-    const lines = q.lines.map((l, qi) => ({ qi, product: { ...(byId.get(l.productId) || {}), description: l.description }, qty: l.qty, amount: lineAmount(l), skip: !!l.depotPrice || !!l.pickup })).filter(x => x.product.id);
+    const lines = q.lines.map((l, qi) => ({ qi, product: { ...(byId.get(l.productId) || {}), description: l.description }, qty: l.qty, amount: lineAmount(l), skip: !!l.depotPrice || !!l.pickup, fromDepot: !!l.fromDepot })).filter(x => x.product.id);
     if (!lines.length) { fill(box, addr, h('p', { class: 'muted' }, 'Aggiungi prodotti per calcolare trasporto e carico.')); lastPlan = null; return; }
-    const plan = planTransport(lines, { prov: q.delivery.prov, km: q.logistics.km, vehicleType: q.logistics.vehicleType, partial: partialMap(q) });
+    const plan = planTransport(lines, { prov: q.delivery.prov, km: q.logistics.km, vehicleType: q.logistics.vehicleType, partial: partialMap(q), manual: q.logistics.manual || {} });
     lastPlan = plan;
     const v = transportVerdict(plan);
     autoApply(plan, v);
     fill(box, addr, verdictBox(plan, v),
       open ? [plan.groups.map(groupView),
-        plan.office.length ? h('div', { class: 'tp-group' }, h('strong', {}, 'Senza tariffa nel listino'), h('ul', { class: 'list' }, plan.office.map(o => h('li', {}, o.description, h('small', { class: 'muted' }, ' · quotazione ufficio'))))) : null,
-        h('p', { class: 'fine' }, 'Stime secondo il listino n.05: carico, mezzo e percorso vanno confermati dall\'ufficio. Gennaio e agosto: possibili variazioni.')] : null);
+        plan.office.length ? h('div', { class: 'tp-group' }, h('strong', {}, 'Dal deposito NORDTEX o senza tariffa nel listino'), h('ul', { class: 'list' }, plan.office.map(o => h('li', {}, o.description,
+          h('small', { class: 'muted' }, o.fromDepot ? ' · parte da un deposito' : ' · quotazione ufficio'), o.fromDepot ? depotToggle(o.index) : null)))) : null,
+        h('p', { class: 'fine' }, 'Stime secondo il listino n.06: carico, mezzo e percorso vanno confermati dall\'ufficio. Gennaio e agosto: possibili variazioni.')] : null);
     autoKmAll(plan);
   }
   redraw();
@@ -8077,7 +8147,7 @@ const { quoteDocHtml, isPickup, transportByFor } = __m["js/core/quote-doc.js"];
 const COMPANY = { name: 'NORDTEX Srl', addr: "Prato dell'Ospizio, 6 · I-39043 Chiusa (BZ)", contacts: 'T. +39 0472 847 110 · info@nordtex.it · www.nordtex.it', vat: 'P.IVA 02623660988' };
 // Copia conoscenza nascosta obbligatoria per gli invii degli agenti (decisione Direzione 31/10/2026)
 const QUOTE_BCC = ['tommaso.conti@nordtex.it', 'commerciale@nordtex.it'];
-const PRICE_NOTE = 'Prezzi riferiti al Listino NORDTEX n.05 del 01/10/2026, IVA esclusa salvo diversa indicazione. Offerta soggetta a conferma d\'ordine e disponibilità.';
+const PRICE_NOTE = 'Prezzi riferiti al Listino NORDTEX n.06 in vigore dal 01/12/2026, IVA esclusa salvo diversa indicazione. Offerta soggetta a conferma d\'ordine e disponibilità.';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const eur = n => n === null || n === undefined ? '—' : Number(n).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' });
@@ -8952,7 +9022,7 @@ async function viewQuoteEditor(app, id, customerId) {
     const nBag = bigBagCount(q.lines);
     fill(palBox, nPal ? h('label', { class: 'check hide-disc' }, h('input', { type: 'checkbox', checked: !q.noEuroPallets, disabled: locked,
       onchange: e => { q.noEuroPallets = !e.target.checked; mark(); drawTotals(); } }),
-      h('strong', {}, `Bancali Euro V600: ${nPal} × ${eur(EURO_PALLET.price)} = ${eur(nPal * EURO_PALLET.price)}`), h('span', { class: 'muted' }, ' · listino pag. 45, RADIX N14129; togli la spunta se il cliente rende i bancali o non vanno addebitati')) : null,
+      h('strong', {}, `Bancali Euro V600: ${nPal} × ${eur(EURO_PALLET.price)} = ${eur(nPal * EURO_PALLET.price)}`), h('span', { class: 'muted' }, ' · listino pag. 41, RADIX N14129; togli la spunta se il cliente rende i bancali o non vanno addebitati')) : null,
       // 17/11: bancale per lo scarico del BigBag senza gru (15 € l'uno), con la nota per il cliente che lo può rifiutare
       nBag ? h('label', { class: 'check hide-disc' }, h('input', { type: 'checkbox', checked: !!q.bigBagPallets, disabled: locked,
         onchange: e => { q.bigBagPallets = e.target.checked; mark(); drawTotals(); } }),
@@ -11673,7 +11743,7 @@ const HELP = {
   },
   offerta: {
     title: 'Offerta',
-    intro: 'Preparare un\'offerta con prezzi del listino n.05, sconti, trasporto e documento PDF.',
+    intro: 'Preparare un\'offerta con prezzi del listino n.06, sconti, trasporto e documento PDF.',
     steps: [
       'Prodotti: cerca per nome, codice listino/RADIX o famiglia; nella riga compaiono spessore e formato. Scrivi quantità e sconti (Sc.1, Sc.2, Sc.3). Sotto la quantità scegli l\'unità in cui la scrivi (m², bancali, carichi, m³, pannelli, quando i dati del prodotto lo permettono): l\'app la converte nell\'unità di vendita, che resta quella del prezzo e del PDF.',
       'Trasporto e carico: controlla l\'indirizzo di consegna; i km si calcolano da soli (via Brennero) e il trasporto entra nell\'offerta. Verde = calcolo sicuro, giallo = stima da confermare, rosso = chiedi all\'ufficio.',
@@ -11687,7 +11757,7 @@ const HELP = {
     ],
     notes: [
       'Prima di confermare quantità grandi controlla le Giacenze o chiedi all\'ufficio.',
-      'Il prezzo è quello del listino n.05 in vigore. Per dubbi su un prezzo usa "✉ Chiedi all\'ufficio".',
+      'Il prezzo è quello del listino n.06 in vigore. Per dubbi su un prezzo usa "✉ Chiedi all\'ufficio".',
     ],
   },
   ordini: {
@@ -13370,6 +13440,95 @@ function buildXlsx(sheets, date = new Date()) {
 
 return { sheetName, buildXlsx };
 })();
+__m["js/core/offer-check.js"] = (function () {
+// Controllo di fine mese delle offerte (04/12/2026, Tommaso): in Sales strategy l'elenco, per commerciale, delle offerte ancora
+// aperte (HUB in Bozza o Inviata, RADIX «Da seguire» o «Sentito»), divise in scadute, in scadenza e aperte; e la mail personale
+// al commerciale con il controllo da fare. Funzioni pure: ricevono i dati già letti dall'HUB.
+const { unifiedOffers } = __m["js/data/model.js"];
+const { isIntercompany } = __m["js/core/company-photo.js"];
+const { agentOf } = __m["js/core/network-export.js"];
+const SOON_DAYS = 15;
+const isRealAgent = l => !!l && l !== 'Direzionale' && !String(l).startsWith('__');
+const d10 = x => x ? String(x).slice(0, 10) : '';
+const daysBetween = (a, b) => Math.round((new Date(b + 'T12:00:00') - new Date(a + 'T12:00:00')) / 864e5);
+const addDays = (iso, n) => new Date(new Date(iso + 'T12:00:00Z').getTime() + n * 864e5).toISOString().slice(0, 10);
+const STATE_ORDER = { scaduta: 0, 'in scadenza': 1, aperta: 2 };
+
+/** Stato di un'offerta aperta rispetto alla validità: scaduta, in scadenza (entro soonDays) o aperta. Senza validità: aperta. */
+function offerState(validUntil, today, soonDays = SOON_DAYS) {
+  if (!validUntil) return { state: 'aperta', days: null };
+  const days = daysBetween(today, validUntil);
+  return { state: days < 0 ? 'scaduta' : days <= soonDays ? 'in scadenza' : 'aperta', days };
+}
+
+/**
+ * dati: { quotes (HUB), radixOffers, customers }
+ * Restituisce [{ agent, rows, counts: { scaduta, 'in scadenza', aperta }, total }] ordinato per nome del commerciale.
+ * Solo clienti dei commerciali (niente Direzionale, clienti di prova e intercompany); le ex zone di Voghera vanno a Battaglia.
+ */
+function buildOfferCheck({ quotes = [], radixOffers = [], customers = [] } = {}, { today = new Date().toISOString().slice(0, 10), soonDays = SOON_DAYS } = {}) {
+  const byId = new Map(customers.map(c => [c.id, c]));
+  const all = unifiedOffers({ quotes, radix: radixOffers, customer: id => byId.get(id) || null, today });
+  const groups = new Map();
+  for (const o of all) {
+    if (o.state !== 'aperta') continue;
+    const c = byId.get(o.customerId);
+    if (!c || c.isTest || isIntercompany(c)) continue;
+    if (!isRealAgent(c.assignee)) continue;
+    const agent = agentOf(c.assignee);
+    const validUntil = o.origin === 'app' ? (o.raw.createdAt ? addDays(d10(o.raw.createdAt), o.raw.validDays || 30) : null) : (o.raw.validUntil || null);
+    const st = offerState(validUntil, today, soonDays);
+    const row = { origin: o.origin === 'app' ? 'HUB' : 'RADIX', number: o.number, date: o.date, customerId: o.customerId, customerName: c.name || o.customerName,
+      city: [c.city, c.prov].filter(Boolean).join(' '), subject: o.subject, total: o.total, madeBy: o.origin === 'app' ? (o.madeBy || '') : (o.raw.radixAgent || ''),
+      status: o.label, validUntil, state: st.state, days: st.days, followup: o.due || null, note: o.origin === 'radix' ? (o.raw.outcomeNote || '') : '' };
+    if (!groups.has(agent)) groups.set(agent, []);
+    groups.get(agent).push(row);
+  }
+  return [...groups.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([agent, rows]) => {
+    rows.sort((x, y) => STATE_ORDER[x.state] - STATE_ORDER[y.state] || String(x.validUntil || '9').localeCompare(String(y.validUntil || '9')) || String(x.date).localeCompare(String(y.date)));
+    const counts = { scaduta: 0, 'in scadenza': 0, aperta: 0 };
+    let total = 0;
+    for (const r of rows) { counts[r.state]++; total += Number(r.total) || 0; }
+    return { agent, rows, counts, total: Math.round(total * 100) / 100 };
+  });
+}
+
+const itDate = iso => iso ? iso.split('-').reverse().join('/') : '–';
+const eur = n => {   // migliaia sempre col punto (in it-IT 1000 resta senza separatore)
+  if (n == null || n === '' || !Number.isFinite(Number(n))) return '–';
+  const [i, d] = Math.abs(Number(n)).toFixed(2).split('.');
+  return (Number(n) < 0 ? '-' : '') + i.replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ',' + d + ' €';
+};
+const firstName = agent => { const p = String(agent || '').trim().split(/\s+/); return p.length > 1 ? p[p.length - 1] : p[0] || ''; };   // le etichette sono «Cognome Nome»
+
+/** Riga di elenco di un'offerta, per la mail (testo semplice) */
+function offerLine(r) {
+  const val = r.validUntil ? (r.state === 'scaduta' ? `scaduta il ${itDate(r.validUntil)}` : `valida fino al ${itDate(r.validUntil)}`) : 'validità non indicata';
+  return `• ${r.number} del ${itDate(r.date)} · ${r.customerName}${r.city ? ' (' + r.city + ')' : ''} · ${eur(r.total)} · ${val}${r.subject ? ' · ' + r.subject : ''}`;
+}
+
+/**
+ * Mail personale del controllo di fine mese. Prima persona singolare, colloquiale, senza firma (la mette il programma di posta).
+ * opzioni: { month (es. «dicembre»), reply (es. «lunedì 14 dicembre»), december (true = chiede persa / entro fine anno / slitta al prossimo anno) }
+ */
+function offerCheckMail(g, { month = '', reply = '', december = false, year = new Date().getFullYear() } = {}) {
+  const name = firstName(g.agent);
+  const subject = `Controllo offerte aperte${month ? ' di ' + month : ''} · ${g.agent}`;
+  if (!g.rows.length) return { subject, body: `Ciao ${name},\n\nquesto mese non risultano offerte aperte sui tuoi clienti, né nell'HUB né in RADIX. Se ne hai in corso che non vedi qui, mandamele così le registriamo.\n\nGrazie` };
+  const sec = (title, list) => list.length ? [`${title} (${list.length})`, ...list.map(offerLine)].join('\n') : '';
+  const ask = december
+    ? `Per ogni offerta mi scrivi se è persa (e perché: prezzo, concorrente, cantiere fermo o altro), se la chiudiamo entro il 31 dicembre (con l'ordine che ti aspetti) o se slitta al ${year + 1} (con il mese in cui pensi di chiuderla).`
+    : `Per ogni offerta mi scrivi se è persa (e perché), se la chiudiamo entro fine mese o quando pensi di chiuderla.`;
+  const body = [`Ciao ${name},`,
+    `ecco le offerte ancora aperte sui tuoi clienti, comprese quelle fatte dall'ufficio o dalla Direzione: ${g.rows.length} in tutto, per ${eur(g.total)}.`,
+    sec('SCADUTE', g.rows.filter(r => r.state === 'scaduta')), sec('IN SCADENZA', g.rows.filter(r => r.state === 'in scadenza')), sec('APERTE', g.rows.filter(r => r.state === 'aperta')),
+    ask + (reply ? ` Mi serve la risposta entro ${reply}.` : ''),
+    'Grazie'].filter(Boolean).join('\n\n');
+  return { subject, body };
+}
+
+return { SOON_DAYS, offerState, buildOfferCheck, offerLine, offerCheckMail };
+})();
 __m["js/core/call.js"] = (function () {
 // «Telefonata» con il commerciale (17/11/2026, Tommaso): durante la telefonata del lunedì (fascia 1) o ogni 2-3 settimane (fascia 2)
 // si verifica ogni azione aperta: fatta? se no perché e come si prosegue, con la nuova scadenza. Lo storico dei passaggi resta
@@ -13584,6 +13743,8 @@ const { radixOfferDue } = __m["js/data/model.js"];
 const { targetEditor } = __m["js/views/target-card.js"];
 const { buildNetworkSheets, exportFileName, agentOf, actionCustomer, actionTitle } = __m["js/core/network-export.js"];
 const { buildXlsx } = __m["js/core/xlsx-write.js"];
+const { buildOfferCheck, offerCheckMail, SOON_DAYS } = __m["js/core/offer-check.js"];
+const { mailtoUrl, openMailto } = __m["js/core/mailto.js"];
 const { REASONS, nextCallDate, callActions, postponements, applyCheck, callSummary } = __m["js/core/call.js"];
 const { O2O_FASCE, o2oState, proposePoints, monthFacts, o2oMinutes } = __m["js/core/one2one.js"];
 const { accepted, networkOrder } = __m["js/core/ss-accept.js"];
@@ -13817,7 +13978,60 @@ async function viewMain(app) {
     h('header', { class: 'page-head' }, h('div', {}, h('h1', {}, 'Sales strategy'),
       h('p', { class: 'muted' }, 'Il piano 2027 e come lo segui con la rete: in alto obiettivo, strategie e tattiche; sotto i commerciali.' + (app.session.strategyViewer ? '' : ' Visibile a te; in sola lettura a Marco Ferrari, Lorenzo e Marco Terzi.'))), exportButton(app, d, null)),
     foldCards(h('div', { class: 'section-body' }, h('h2', { class: 'ss-sep' }, '1 · Il piano: obiettivo, strategie e tattiche'), objectiveCard(app, d, refresh), ...strategyCards(app, d, refresh),
-      h('h2', { class: 'ss-sep' }, '2 · I commerciali'), networkCard(app, d)), 'ntx-st-closed'));
+      h('h2', { class: 'ss-sep' }, '2 · I commerciali'), networkCard(app, d),
+      h('h2', { class: 'ss-sep' }, '3 · Controllo offerte di fine mese'), offerCheckCard(app, d)), 'ntx-st-closed'));
+}
+
+// 04/12 (Tommaso): a fine mese ogni commerciale controlla le sue offerte aperte (HUB e RADIX) e risponde su ognuna.
+// Qui l'elenco per commerciale e la mail personale da preparare in Outlook (mai invio automatico).
+const MONTHS = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
+function offerCheckCard(app, d) {
+  const body = h('div', {}, h('p', { class: 'muted' }, 'Carico le offerte aperte…'));
+  const card = h('section', { class: 'card' }, h('h2', {}, `Offerte aperte per commerciale · scadute, in scadenza (entro ${SOON_DAYS} giorni), aperte`),
+    h('p', { class: 'muted small' }, 'Offerte dell\'HUB in Bozza o Inviata e offerte RADIX da seguire, sui clienti dei commerciali (anche quelle fatte da ufficio e Direzione). Niente direzionali, prova e intercompany.'), body);
+  (async () => {
+    try {
+      const s = app.store;
+      const [quotes, radixOffers] = await Promise.all([s.quotes().catch(() => []), s.radixOffers ? s.radixOffers().catch(() => []) : []]);
+      const groups = buildOfferCheck({ quotes, radixOffers, customers: d.customers }, { today: today() });
+      body.replaceChildren(groups.length ? h('table', { class: 'table' },
+        h('thead', {}, h('tr', {}, ['Commerciale', 'Scadute', 'In scadenza', 'Aperte', 'Valore', ''].map(x => h('th', {}, x)))),
+        h('tbody', {}, groups.map(g => h('tr', {}, h('td', {}, displayName(g.agent)), h('td', {}, g.counts.scaduta ? h('span', { class: 'badge bad' }, String(g.counts.scaduta)) : '0'),
+          h('td', {}, g.counts['in scadenza'] ? h('span', { class: 'badge warn' }, String(g.counts['in scadenza'])) : '0'), h('td', {}, String(g.counts.aperta)), h('td', {}, eur(g.total)),
+          h('td', {}, h('button', { class: 'btn small', onclick: () => offerCheckDialog(app, g).catch(e => toast(e.message, 'error')) }, app.session.strategyViewer ? 'Elenco' : 'Elenco e mail')))))) :
+        emptyState('Nessuna offerta aperta sui clienti dei commerciali.'));
+    } catch (e) { body.replaceChildren(h('p', { class: 'muted' }, 'Offerte non caricate: ' + e.message)); }
+  })();
+  return card;
+}
+
+async function offerCheckDialog(app, g) {
+  const now = new Date(), mon = MONTHS[now.getMonth()];
+  const list = h('div', { style: { overflowX: 'auto', maxHeight: '40vh' } }, h('table', { class: 'table' }, h('thead', {}, h('tr', {}, ['Stato', 'Offerta', 'Data', 'Cliente', 'Valore', 'Validità', 'Fatta da', 'Oggetto'].map(x => h('th', {}, x)))),
+    h('tbody', {}, g.rows.map(r => h('tr', {}, h('td', {}, h('span', { class: 'badge ' + (r.state === 'scaduta' ? 'bad' : r.state === 'in scadenza' ? 'warn' : '') }, r.state)),
+      h('td', {}, `${r.origin} ${r.number}`), h('td', {}, dateIt(r.date)), h('td', {}, r.customerName + (r.city ? ' · ' + r.city : '')), h('td', {}, eur(r.total)),
+      h('td', {}, r.validUntil ? dateIt(r.validUntil) : '–'), h('td', {}, r.madeBy || ''), h('td', {}, r.subject || ''))))));
+  if (app.session.strategyViewer) { await modal(`Offerte aperte · ${displayName(g.agent)}`, list, [{ label: 'Chiudi', value: true }]); return; }
+  const reply = h('input', { placeholder: 'es. lunedì 14 dicembre' });
+  const dec = h('input', { type: 'checkbox', checked: now.getMonth() === 11 });
+  const ta = h('textarea', { rows: 14 });
+  const fill = () => { ta.value = offerCheckMail(g, { month: mon, reply: reply.value.trim(), december: dec.checked, year: now.getFullYear() }).body; };
+  reply.oninput = fill; dec.onchange = fill; fill();
+  const subject = offerCheckMail(g, { month: mon }).subject;
+  const emails = await (app.store.agentEmails ? app.store.agentEmails().catch(() => []) : []);
+  const to = (emails.find(e => agentOf(e.label) === g.agent) || {}).email || '';
+  const copy = async () => { try { await navigator.clipboard.writeText(ta.value); return true; } catch { ta.select(); return false; } };
+  await modal(`Offerte aperte · ${displayName(g.agent)} · ${g.rows.length}`, h('div', { class: 'form' }, list,
+    field('Risposta entro', reply), h('label', { class: 'check' }, dec, ' Fine anno: chiedi persa / entro il 31 dicembre / slitta al prossimo anno'),
+    field('Testo della mail (la firma la mette Outlook)', ta, to ? 'A: ' + to : 'Email del commerciale non trovata: la scrivi tu in Outlook')),
+    [{ label: 'Chiudi', value: true },
+     { label: 'Copia testo', run: async () => { toast(await copy() ? 'Testo copiato' : 'Seleziona il testo e copialo'); return false; } },
+     { label: 'Apri mail', primary: true, run: async () => {
+       const long = ta.value.length > 1800;   // mailto lungo: Outlook per Windows lo tronca; il testo va incollato
+       if (long) await copy();
+       openMailto(mailtoUrl({ to: to ? [to] : [], subject, body: long ? '' : ta.value }));
+       if (long) toast('Elenco lungo: il testo è copiato, incollalo nella mail');
+       return false; } }]);
 }
 
 // L'elenco unico dei commerciali
@@ -15010,7 +15224,7 @@ function loginView() {
     h('div', { class: 'brand-lg' }, h('img', { src: LOGO, alt: 'NORDTEX' }), h('span', {}, 'HUB commerciale')),
     h('p', { class: 'muted' }, 'Versione locale: scegli il profilo con cui vedere l\'app. Con la versione online ognuno accede con le proprie credenziali.'),
     sel, h('button', { class: 'btn primary', type: 'submit' }, 'Entra'),
-    h('p', { class: 'fine' }, `Dati: clienti e assegnazioni del 31/10/2026, Master prodotti listino n.05 · v${VERSION}`));
+    h('p', { class: 'fine' }, `Dati: clienti e assegnazioni del 31/10/2026, prodotti listino n.06 · v${VERSION}`));
 }
 
 function localStorageGet(k) { try { return localStorage.getItem(k); } catch { return null; } }
