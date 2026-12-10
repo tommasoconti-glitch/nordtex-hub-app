@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: https://tile.openstreetmap.org; font-src data:; media-src blob:; connect-src 'self' https://lwjpkmwakpnhmdnvhewb.supabase.co https://nominatim.openstreetmap.org https://router.project-osrm.org; base-uri 'none'; form-action 'none'">
-<meta name="ntx-build" content="b0370cdd49a5">
+<meta name="ntx-build" content="2c3d6333bfc1">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#ffffff">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -1226,7 +1226,7 @@ h1 + .fix-note{margin:-4px 0 4px}
 }
 
 </style>
-<script>window.NTX_CONFIG = {"mode":"supabase","build":"online","supabaseUrl":"https://lwjpkmwakpnhmdnvhewb.supabase.co","supabaseKey":"sb_publishable_ZUOI7VornVnuxU8zMJpL2w_EooZZob8","buildId":"b0370cdd49a5"};</script>
+<script>window.NTX_CONFIG = {"mode":"supabase","build":"online","supabaseUrl":"https://lwjpkmwakpnhmdnvhewb.supabase.co","supabaseKey":"sb_publishable_ZUOI7VornVnuxU8zMJpL2w_EooZZob8","buildId":"2c3d6333bfc1"};</script>
 </head>
 <body>
 <div id="app"><div class="login"><p class="muted">Caricamento…</p></div></div>
@@ -4440,7 +4440,7 @@ function quoteDocHtml(q, { header = '', footer = '', now = new Date() } = {}) {
   const notes = [];
   if (t.bigBagPallets) notes.push(esc(BIGBAG_PALLET.note));
   const pickup = isPickup(q);
-  if (pickup) notes.push(`Materiale disponibile per il ritiro presso:<br><b>${depot.pickup.map(esc).join('<br>')}</b><br><b>Prezzo franco partenza</b> dal deposito`);
+  if (pickup) notes.push(`Materiale disponibile per il ritiro presso:<br><b>${depot.pickup.map(esc).join('<br>')}</b><br><b>Prezzo franco partenza</b> dal deposito${q.pickupIncoming ? '<br>' + PICKUP_INCOMING_NOTE : ''}`);
   if (t.freightPending && !pickup) notes.push('Trasporto: da definire.');   // ritiro al deposito: nessun trasporto
   if (q.notes) notes.push(esc(q.notes).replace(/\n/g, '<br>'));
   const noteRows = notes.map(x => `<tr><td colspan="${hideDiscounts(q) ? 6 : 7}" style="${cell};padding-top:8px">${x}</td></tr>`).join('');
@@ -4480,6 +4480,10 @@ function quoteFileName(q, now = new Date()) {
 // Restituisce le righe che non si possono ritirare: assente nel deposito, non disponibile, o quantità oltre il disponibile
 // (confronto solo se l'unità di misura coincide). Servizi senza codice RADIX (trasporti, bancali) esclusi.
 const UM_EQ = { MQ: 'M2', M2: 'M2', MC: 'M3', M3: 'M3', PZ: 'PZ', NR: 'PZ', ML: 'ML', KG: 'KG', CONF: 'CONF' };
+// 10/12 (Tommaso, offerta Spada): la merce si fa arrivare al deposito (es. Chiusa) e il cliente la ritira all'arrivo.
+// Con la spunta «merce da far arrivare in deposito» il controllo giacenze non blocca più il ritiro.
+const PICKUP_INCOMING_NOTE = 'Il materiale viene fatto arrivare in deposito su ordine: vi avviseremo quando è pronto per il ritiro.';
+const pickupBlocked = (q, stock) => !q?.pickupIncoming && pickupStockIssues(q, stock).issues.length > 0;
 function pickupStockIssues(q, stock) {
   const radix = Object.entries(RADIX_DEPOTS).find(([, k]) => k === q?.depot)?.[0];
   const dep = radix && stock?.depots ? stock.depots.find(d => d.code === radix) : null;
@@ -4497,7 +4501,7 @@ function pickupStockIssues(q, stock) {
   return { depotDate: dep?.date || null, issues: out };
 }
 
-return { DEPOTS, RADIX_DEPOTS, stockDepot, TRANSPORT_BY, isPickup, transportByFor, CLAUSES, fmtN, dotDate, UM, discText, hideDiscounts, docPrice, customerCode, destinationLines, freightLabel, FREIGHT_FULL, freightRows, docSequence, customerLines, tongueGroove, GLUE_LINE_TEXT, lineExtra, quoteDocHtml, quoteFileName, pickupStockIssues };
+return { DEPOTS, RADIX_DEPOTS, stockDepot, TRANSPORT_BY, isPickup, transportByFor, CLAUSES, fmtN, dotDate, UM, discText, hideDiscounts, docPrice, customerCode, destinationLines, freightLabel, FREIGHT_FULL, freightRows, docSequence, customerLines, tongueGroove, GLUE_LINE_TEXT, lineExtra, quoteDocHtml, quoteFileName, PICKUP_INCOMING_NOTE, pickupBlocked, pickupStockIssues };
 })();
 __m["js/core/mailto.js"] = (function () {
 const { totals } = __m["js/core/pricing.js"];
@@ -4571,7 +4575,8 @@ function orderMailBody(q, o, senderName = '') {
       c.vat ? 'P.IVA ' + c.vat : ''].filter(Boolean).join('\n'),
     ['ORDINE', o.customerRef ? `Riferimento ordine cliente: ${o.customerRef}` : '', o.deliveryDate ? `Consegna richiesta: ${itDate(o.deliveryDate)}` : 'Consegna richiesta: da concordare',
       `Consegna a: ${o.deliveryAddress || 'sede del cliente'}`, o.siteContact ? `Referente per la consegna: ${o.siteContact}` : '',
-      `Deposito / partenza: ${depot} · trasporto a cura: ${q.transportBy || 'DESTINATARIO'}`].filter(Boolean).join('\n'),
+      `Deposito / partenza: ${depot} · trasporto a cura: ${q.transportBy || 'DESTINATARIO'}`,
+      q.pickupIncoming ? 'RITIRO CON MERCE DA FAR ARRIVARE: ordinare al fornitore la merce non presente nel deposito e avvisare il cliente quando è pronta per il ritiro.' : ''].filter(Boolean).join('\n'),
     ['ARTICOLI', ...lines].join('\n'),
     ['IMPORTI', `Merce netta: ${n2(t.goods)} €`, t.extras ? `${q.extrasLabel || 'Altri addebiti'}: ${n2(t.extras)} €` : '', t.euroPallets ? `Bancali Euro V600 (${t.euroPalletCount} × 20 €): ${n2(t.euroPallets)} €` : '', t.bigBagPallets ? `Europallet per lo scarico dei BigBag (${t.bigBagPalletCount} × 15 €): ${n2(t.bigBagPallets)} €` : '',
       `Trasporto: ${t.freightPending ? 'da definire' : n2(t.freight) + ' €'}`, `Imponibile: ${n2(t.taxable)} € + IVA ${n2(t.vatRate).replace(/,00$/, '')}%`,
@@ -4591,11 +4596,11 @@ __m["js/views/order-dialog.js"] = (function () {
 const { h, eur, toast, modal, field } = __m["js/ui.js"];
 const { missingForOrder } = __m["js/data/model.js"];
 const { fiscalFields } = __m["js/views/fiscal.js"];
-const { isPickup, pickupStockIssues } = __m["js/core/quote-doc.js"];
+const { isPickup, pickupBlocked } = __m["js/core/quote-doc.js"];
 const { mailtoUrl, openMailto } = __m["js/core/mailto.js"];
 const { orderMailBody, orderMailSubject, orderMailTo } = __m["js/core/order-mail.js"];
 async function orderDialog(app, q) {
-  if (isPickup(q) && pickupStockIssues(q, app.store.stock || null).issues.length) throw new Error('Ordine non possibile: l\'offerta è con ritiro al deposito ma alcuni articoli non ci sono in quel deposito. Correggi l\'offerta (deposito, articoli o "Con trasporto") e salvala.');
+  if (isPickup(q) && pickupBlocked(q, app.store.stock || null)) throw new Error('Ordine non possibile: l\'offerta è con ritiro al deposito ma alcuni articoli non ci sono in quel deposito. Correggi l\'offerta (deposito, articoli, "Con trasporto" oppure spunta «merce da far arrivare in deposito») e salvala.');
   const today = new Date().toISOString().slice(0, 10);
   const date = h('input', { type: 'date', min: today });
   const addr = h('textarea', { rows: 2, placeholder: 'Sede del cliente oppure indirizzo del cantiere' }, q.site || '');
@@ -6802,7 +6807,7 @@ __m["js/core/quote-pdf.js"] = (function () {
 // Serve all'invio dalla casella personale di chi fa l'offerta (decisione Direzione 31/10/2026).
 const { PdfDoc, wrapText, textWidth } = __m["js/core/pdf-writer.js"];
 const { totals, lineAmount, EURO_PALLET, BIGBAG_PALLET } = __m["js/core/pricing.js"];
-const { DEPOTS, CLAUSES, customerCode, lineExtra, fmtN: n, dotDate, UM, discText, quoteFileName, hideDiscounts, docPrice, destinationLines, freightLabel, freightRows, docSequence, customerLines, isPickup, transportByFor } = __m["js/core/quote-doc.js"];
+const { DEPOTS, CLAUSES, customerCode, lineExtra, fmtN: n, dotDate, UM, discText, quoteFileName, hideDiscounts, docPrice, destinationLines, freightLabel, freightRows, docSequence, customerLines, isPickup, transportByFor, PICKUP_INCOMING_NOTE } = __m["js/core/quote-doc.js"];
 const MM = 72 / 25.4;
 function quotePdf(q, { header = '', footer = '', now = new Date() } = {}) {
   const t = totals(q);
@@ -6863,7 +6868,7 @@ function quotePdf(q, { header = '', footer = '', now = new Date() } = {}) {
   if (t.bigBagPallets) row(wrap(BIGBAG_PALLET.label), { code: BIGBAG_PALLET.code, um: 'NR', qty: n(t.bigBagPalletCount, 2), price: hideDiscounts(q) ? '' : n(BIGBAG_PALLET.price, 3), disc: hideDiscounts(q) ? n(BIGBAG_PALLET.price, 3) : '', amount: n(t.bigBagPallets, 2) });
   if (t.bigBagPallets) row(wrapText(BIGBAG_PALLET.note, W - 4, 8.5));
   const pickup = isPickup(q);
-  if (pickup) row(['Materiale disponibile per il ritiro presso:', ...depot.pickup, 'Prezzo franco partenza dal deposito']);
+  if (pickup) row(['Materiale disponibile per il ritiro presso:', ...depot.pickup, 'Prezzo franco partenza dal deposito', ...(q.pickupIncoming ? wrapText(PICKUP_INCOMING_NOTE, W - 4, 8.5) : [])]);
   if (t.freightPending && !pickup) row(['Trasporto: da definire.']);
   if (q.notes) row(String(q.notes).split('\n').flatMap(s => wrapText(s, W - 4, 8.5)));
 
@@ -9060,6 +9065,8 @@ async function viewQuoteEditor(app, id, customerId) {
   // 02/11 (offerta Casale): ritiro al deposito senza trasporto → niente riga trasporto, niente calcolo km
   const byBox = h('span');
   const pickupHint = h('p', { class: 'fine' });
+  // 10/12: merce da far arrivare in deposito → il ritiro si può fare anche se oggi il deposito non ce l'ha
+  const incomingBox = h('label', { class: 'fine', style: 'display:flex;gap:8px;align-items:flex-start' });
   const pickupSel = h('select', { disabled: locked, 'aria-label': 'Consegna', onchange: e => setPickup(e.target.value === 'ritiro') });
   const depotSel = h('select', { disabled: locked, 'aria-label': 'Deposito di uscita', onchange: e => {
     q.depot = e.target.value;
@@ -9074,21 +9081,25 @@ async function viewQuoteEditor(app, id, customerId) {
     fill(byBox, h('select', { disabled: locked || on, 'aria-label': 'Trasporto a cura', onchange: e => { q.transportBy = e.target.value; q.transportByManual = true; mark(); } },
       TRANSPORT_BY.map(t => h('option', { value: t, selected: t === transportByFor(q) }, t))));
     const why = on ? pickupBlockText() : '';
+    const missing = on && pickupStockIssues(q, stock).issues.length > 0;
+    if (!missing && q.pickupIncoming) q.pickupIncoming = false;   // deposito cambiato o merce ora presente: niente nota
+    fill(incomingBox, ...(missing ? [h('input', { type: 'checkbox', checked: !!q.pickupIncoming, disabled: locked, onchange: e => { q.pickupIncoming = e.target.checked; mark(); drawPickup(); } }),
+      h('span', {}, 'Merce da far arrivare in deposito: la ordiniamo al fornitore e il cliente la ritira all\'arrivo (nell\'offerta compare la nota «vi avviseremo quando è pronto per il ritiro»).')] : []));
     pickupHint.classList.toggle('warn-text', !!why);
     pickupHint.textContent = why ? '⚠ ' + why : on ? `Ritiro presso ${DEPOTS[q.depot].pickup.join(', ')}: prezzo franco deposito, nessun trasporto in offerta.`
       : can ? '' : 'Per il ritiro scegli prima il deposito di uscita (Chiusa, Lecco, Casale, Castelfranco, Torri, Marche).';
   }
   // 04/11: il ritiro si può scegliere solo se tutti gli articoli ci sono nel deposito (giacenze RADIX)
   const pickupBlockText = () => {
+    if (q.pickupIncoming) return '';
     const r = pickupStockIssues(q, stock);
     if (!r.issues.length) return '';
     const dep = DEPOTS[q.depot]?.label || 'questo deposito';
-    return `Ritiro non possibile da ${dep}${r.depotDate ? ' (giacenze al ' + dateIt(r.depotDate) + ')' : ''}: ` + r.issues.map(x => `${x.line.description.split(' — ')[0]} – ${x.reason}`).join('; ') + '. Scegli un altro deposito, togli l\'articolo o lascia "Con trasporto" (consegna diretta). In caso di dubbio chiedi all\'ufficio.';
+    return `Ritiro non possibile da ${dep}${r.depotDate ? ' (giacenze al ' + dateIt(r.depotDate) + ')' : ''}: ` + r.issues.map(x => `${x.line.description.split(' — ')[0]} – ${x.reason}`).join('; ') + '. Scegli un altro deposito, togli l\'articolo, lascia "Con trasporto" oppure spunta «Merce da far arrivare in deposito» qui sotto. In caso di dubbio chiedi all\'ufficio.';
   };
   function setPickup(on, quiet) {
     if (on && !DEPOTS[q.depot || 'diretta']?.pickup) { toast('Scegli prima il deposito di ritiro', 'error'); drawPickup(); return; }
-    if (on && !quiet) { const why = pickupBlockText(); if (why) { toast(why, 'error'); drawPickup(); return; } }
-    q.pickup = on;
+    q.pickup = on;   // 10/12: il ritiro si sceglie sempre; se manca merce compare la spunta «da far arrivare» (salvataggio bloccato finché non c'è)
     if (on) { q.transportBy = 'DESTINATARIO'; q.freight = 0; q.freightAuto = false; q.freightNote = 'Ritiro al deposito: nessun trasporto'; q.transportEstimate = null; }
     else if (q.freightNote === 'Ritiro al deposito: nessun trasporto') { q.freight = null; q.freightAuto = true; q.freightNote = ''; }
     freightIn.value = q.freight ?? ''; freightNote.textContent = q.freightNote || '';
@@ -9346,7 +9357,7 @@ async function viewQuoteEditor(app, id, customerId) {
         cond('Condizione di pagamento', paymentField()),
         h('div', { class: 'form two' },
           cond('Deposito di uscita', depotSel), cond('Consegna', pickupSel), cond('Trasporto a cura', byBox)),
-        pickupHint,
+        pickupHint, incomingBox,
         viewerIsDir ? cond('Rif. RADIX (offerta ufficiale / ordine, a cura dell\'ufficio)', txtIn('radixRef', { placeholder: 'es. OFF 1324 del 29/10 – ORD 815' })) : null,
         // 20/11: il cantiere non si scrive più qui: si sceglie nel riquadro «Trasporto e carico» (Scarico in cantiere), così km e trasporto tornano
         cond('Note', notesIn)),
