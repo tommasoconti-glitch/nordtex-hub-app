@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: https://tile.openstreetmap.org; font-src data:; media-src blob:; connect-src 'self' https://lwjpkmwakpnhmdnvhewb.supabase.co https://nominatim.openstreetmap.org https://router.project-osrm.org; base-uri 'none'; form-action 'none'">
-<meta name="ntx-build" content="2a5cfa50d634">
+<meta name="ntx-build" content="e7ba6325e00f">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#ffffff">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -1241,7 +1241,7 @@ h1 + .fix-note{margin:-4px 0 4px}
 .grp-sub{font-size:.95rem;margin:16px 0 6px}
 
 </style>
-<script>window.NTX_CONFIG = {"mode":"supabase","build":"online","supabaseUrl":"https://lwjpkmwakpnhmdnvhewb.supabase.co","supabaseKey":"sb_publishable_ZUOI7VornVnuxU8zMJpL2w_EooZZob8","buildId":"2a5cfa50d634"};</script>
+<script>window.NTX_CONFIG = {"mode":"supabase","build":"online","supabaseUrl":"https://lwjpkmwakpnhmdnvhewb.supabase.co","supabaseKey":"sb_publishable_ZUOI7VornVnuxU8zMJpL2w_EooZZob8","buildId":"e7ba6325e00f"};</script>
 </head>
 <body>
 <div id="app"><div class="login"><p class="muted">Caricamento…</p></div></div>
@@ -2372,17 +2372,19 @@ function groupNumbers(group, soci, year, { margins = new Map(), asOf = null } = 
   const prev = String(+year - 1);
   const rows = soci.map(({ customer: c, how }) => {
     const m = productMargin(margins.get(c.id + '|' + year));
-    return { c, how, rev: productRevenue(c, year), revPrev: productRevenue(c, prev), margin: m };
+    return { c, how, rev: productRevenue(c, year), revPrev: productRevenue(c, prev), revTotal: r2(Number(c?.['rev' + year] ?? 0) || 0), margin: m };
   }).sort((a, b) => b.rev - a.rev || b.revPrev - a.revPrev);
   const rev = r2(rows.reduce((s, r) => s + r.rev, 0)), revPrev = r2(rows.reduce((s, r) => s + r.revPrev, 0));
   const withM = rows.filter(r => r.margin && r.margin.rev > 0);
   const mRev = withM.reduce((s, r) => s + r.margin.rev, 0), mMc = withM.reduce((s, r) => s + r.margin.mc, 0);
   const share = asOf && asOf.slice(0, 4) === String(year) ? seasonShare(asOf) : 1;
-  const forecast = r2(rev / share);
-  const now = premium(group.rules, rev), end = premium(group.rules, forecast);
+  // base dei premi come dice l'accordo: rules.includeTransport = true → fatturato totale (trasporti compresi), altrimenti senza trasporti e bancali
+  const premiumBase = group.rules?.includeTransport ? r2(rows.reduce((s, r) => s + r.revTotal, 0)) : rev;
+  const forecast = r2(premiumBase / share);
+  const now = premium(group.rules, premiumBase), end = premium(group.rules, forecast);
   return { year: String(year), rows, rev, revPrev, delta: revPrev ? r2((rev - revPrev) / revPrev * 100) : null,
     active: rows.filter(r => r.rev > 0).length, marginPct: mRev ? r2(mMc / mRev * 100) : null, marginEur: r2(mMc), marginCoverage: rev ? r2(mRev / rev * 100) : 0,
-    asOf, share, forecast, premiumNow: now, premiumEnd: end };
+    asOf, share, premiumBase, forecast, premiumNow: now, premiumEnd: end };
 }
 
 // Fatture (o note di credito) di premio attese per l'anno: dalle scadenze scritte nell'accordo (rules.parts[].invoices)
@@ -15548,7 +15550,7 @@ function detail(app, d, x, year, t) {
       h('div', { class: 'kpi' }, h('small', {}, 'Premio maturato'), h('strong', {}, eur0(n.premiumNow.amount)), h('span', {}, pct(n.premiumNow.pct))),
       h('div', { class: 'kpi' }, h('small', {}, n.share < 1 ? 'Premio a fine anno (stima)' : 'Premio dell\'anno'), h('strong', {}, eur0(n.premiumEnd.amount)), h('span', {}, n.share < 1 ? `fatturato previsto ${eur0(n.forecast)}` : ''))),
     (g.warnings || []).length ? h('section', { class: 'card grp-warn' }, h('h2', {}, 'Da chiarire'), h('ul', {}, g.warnings.map(w => h('li', {}, w)))) : null,
-    h('section', { class: 'card' }, h('h2', {}, 'Premi'), h('p', { class: 'muted small' }, 'Base: ' + (g.rules?.base || 'fatturato ai soci senza trasporti')),
+    h('section', { class: 'card' }, h('h2', {}, 'Premi'), h('p', { class: 'muted small' }, `Base: ${g.rules?.base || 'fatturato ai soci senza trasporti'} · ${year}: ${eur0(n.premiumBase)}`),
       h('div', { class: 'table-wrap' }, h('table', { class: 'table static compact' }, h('thead', {}, h('tr', {}, h('th', {}, 'Voce'), h('th', {}, 'Regola'), h('th', { class: 'num' }, 'Maturato'), h('th', { class: 'num' }, 'Fine anno'), h('th', {}, 'Prossimo scaglione'))), h('tbody', {}, parts))),
       inv.length ? h('h3', { class: 'grp-sub' }, 'Fatture attese') : null, inv.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'table static compact' }, h('thead', {}, h('tr', {}, h('th', {}, 'Entro il'), h('th', {}, 'Cosa'), h('th', {}, 'Chi la emette'), h('th', { class: 'num' }, 'Importo stimato'))),
         h('tbody', {}, inv.map(i => h('tr', { class: i.past ? 'muted' : '' }, h('td', {}, dateIt(i.due)), h('td', {}, `${i.part} · ${i.label}`), h('td', {}, i.by), h('td', { class: 'num' }, eur0(i.amount))))))) : null),
