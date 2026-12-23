@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: https://tile.openstreetmap.org; font-src data:; media-src blob:; connect-src 'self' https://lwjpkmwakpnhmdnvhewb.supabase.co https://nominatim.openstreetmap.org https://router.project-osrm.org; base-uri 'none'; form-action 'none'">
-<meta name="ntx-build" content="2c3d6333bfc1">
+<meta name="ntx-build" content="8dfcb04ea5ce">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#ffffff">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -1224,9 +1224,24 @@ h1 + .fix-note{margin:-4px 0 4px}
   .dn-form textarea,.dn-form input,.dn-form select{font-size:16px}
   .dn-form .dn-seg{width:100%}
 }
+/* 23/12 Gruppi d'acquisto */
+.grp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px;margin-bottom:16px}
+.grp-card{display:block;color:var(--ink);text-decoration:none;margin-bottom:0}
+.grp-card:hover{border-color:var(--ink)}
+.grp-card-head{display:flex;justify-content:space-between;align-items:center;gap:8px} .grp-card-head h3{margin:0}
+.grp-big{font-size:1.6rem;font-weight:700;letter-spacing:-.02em;margin:8px 0 2px} .grp-big small{font-size:.8rem;font-weight:400;color:var(--muted)}
+.grp-row{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px} .grp-row div{display:flex;flex-direction:column} .grp-row small{color:var(--muted);font-size:.75rem} .grp-row strong{font-size:1.05rem}
+.grp-row strong.bad,.table td.bad{color:var(--bad)}
+.grp-next{margin:10px 0 0;color:var(--ink)} .warn-text{color:var(--warn);margin:6px 0 0;font-weight:600}
+.grp-warn{border-left:4px solid var(--warn)}
+.grp-dl{display:grid;grid-template-columns:140px 1fr;gap:6px 14px;margin:0} .grp-dl dt{color:var(--muted);font-size:.85rem} .grp-dl dd{margin:0}
+@media (max-width:640px){.grp-dl{grid-template-columns:1fr} .grp-row{grid-template-columns:1fr 1fr}}
+.grp-card,.grp-card *{text-decoration:none!important}
+.grp-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap} .grp-actions select{width:auto;min-width:90px}
+.grp-sub{font-size:.95rem;margin:16px 0 6px}
 
 </style>
-<script>window.NTX_CONFIG = {"mode":"supabase","build":"online","supabaseUrl":"https://lwjpkmwakpnhmdnvhewb.supabase.co","supabaseKey":"sb_publishable_ZUOI7VornVnuxU8zMJpL2w_EooZZob8","buildId":"2c3d6333bfc1"};</script>
+<script>window.NTX_CONFIG = {"mode":"supabase","build":"online","supabaseUrl":"https://lwjpkmwakpnhmdnvhewb.supabase.co","supabaseKey":"sb_publishable_ZUOI7VornVnuxU8zMJpL2w_EooZZob8","buildId":"8dfcb04ea5ce"};</script>
 </head>
 <body>
 <div id="app"><div class="login"><p class="muted">Caricamento…</p></div></div>
@@ -2249,6 +2264,169 @@ const sizeIt = b => b >= 1048576 ? (b / 1048576).toFixed(1).replace('.', ',') + 
 
 return { NOTE_KINDS, KIND_TONE, SUBJECTS, NOTE_STATES, canSeeDirNotes, canReserve, canCopyNotes, allFields, checkDirNote, dateIt, noteTitle, checkReply, matchNote, sortNotes, checkTask, taskState, openTasks, myTasks, isNewNote, canonicalName, notesText, FILE_MAX, FILE_EXT, fileMime, checkFile, sizeIt };
 })();
+__m["js/core/groups.js"] = (function () {
+// Gruppi d'acquisto (23/12/2026, Tommaso): sezione SOLO Direzione (Tommaso e Marco, non l'Ufficio, non gli agenti).
+// Per ogni gruppo: condizioni dell'accordo, soci, fatturato e margine sul prodotto (gruppo e singolo socio),
+// premi maturati e fatture di premio che arriveranno. Condizioni, premi e soci stanno nel database (RLS),
+// MAI in questo file: il sito è pubblico. Qui solo la logica di calcolo.
+
+const canSeeGroups = s => !!s && s.role === 'direzione' && !s.office && !s.preview && !s.readOnly;
+
+// Fatturato che non entra nei premi né nel margine sul prodotto (regola fissa: trasporti sempre esclusi)
+const NON_PRODUCT_FAMILIES = ['Trasporti e bancali', 'Acconti e spese senza articolo'];
+// Gruppi merceologici RADIX esclusi dal margine sul prodotto (servizi e righe senza classificazione)
+const NON_PRODUCT_RADIX_GROUPS = ['00-SERVICE', '(NESSUNA CLASSIFICAZIONE ARTICOLI)'];
+
+const r2 = v => Math.round((Number(v) || 0) * 100) / 100;
+const norm = s => String(s ?? '').normalize('NFKD').replace(/[̀-ͯ]/g, '').toUpperCase()
+  .replace(/\b(S\.?R\.?L\.?S?|S\.?P\.?A\.?|S\.?N\.?C\.?|S\.?A\.?S\.?|SOC\.? ?COOP\.?|SCARL|S\.?C\.?A\.?R\.?L\.?|UNIPERSONALE|DI|&|E C\.?|C\.)\b/g, ' ')
+  .replace(/[^A-Z0-9]+/g, ' ').trim();
+const vatOf = s => String(s ?? '').replace(/\D/g, '').replace(/^0*(\d{11})$/, '$1');
+
+// Quota cumulata del fatturato dell'anno per mese (stagionalità del piano 2027: 23,0% · 51,7% · 75,7% · 100% a fine trimestre)
+const Q_END = [0, 23.0, 51.7, 75.7, 100];
+function seasonShare(dateIso) {
+  const d = new Date(dateIso + 'T12:00:00'); if (isNaN(d)) return 1;
+  const m = d.getMonth() + (d.getDate() / new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate());   // mesi passati (0-12)
+  const q = Math.min(3, Math.floor(m / 3)), f = (m - q * 3) / 3;
+  return Math.max(0.01, (Q_END[q] + (Q_END[q + 1] - Q_END[q]) * f) / 100);
+}
+
+// Fatturato sul prodotto di un cliente in un anno: totale meno le famiglie non di prodotto
+function productRevenue(c, year) {
+  const tot = Number(c?.['rev' + year] ?? 0) || 0;
+  const fam = c?.purchases?.families || [];
+  const out = fam.filter(f => NON_PRODUCT_FAMILIES.includes(f.f)).reduce((s, f) => s + (Number(f.y?.[year]) || 0), 0);
+  return r2(tot - out);
+}
+
+// Soci di un gruppo: elenco del gruppo (roster) collegato ai clienti dell'HUB per P.IVA o per nome + provincia,
+// più le correzioni a mano della Direzione (members: { customerId, included }).
+function matchRoster(roster = [], customers = [], members = []) {
+  const byVat = new Map(), byName = new Map(), byTwo = new Map();
+  const two = s => norm(s).split(' ').filter(w => w.length > 1).slice(0, 2).join(' ');
+  const push = (m, k, c) => { if (!k) return; if (!m.has(k)) m.set(k, []); m.get(k).push(c); };
+  for (const c of customers) {
+    if (c.isTest) continue;
+    const v = vatOf(c.vat); if (v.length === 11) byVat.set(v, c);
+    push(byName, norm(c.name), c); push(byTwo, two(c.name), c);
+  }
+  const sameProv = (r, list) => list.filter(x => !r.prov || !x.prov || String(x.prov).toUpperCase() === String(r.prov).toUpperCase());
+  const linked = new Map(), rows = [];
+  for (const r of roster) {
+    let c = null, how = '';
+    const v = vatOf(r.vat);
+    if (v.length === 11 && byVat.has(v)) { c = byVat.get(v); how = 'P.IVA'; }
+    else {
+      const same = sameProv(r, byName.get(norm(r.name)) || []);
+      if (same.length === 1) { c = same[0]; how = 'nome'; }
+      else if (r.prov) {   // prime due parole del nome e stessa provincia: probabile, da controllare
+        const sim = sameProv(r, byTwo.get(two(r.name)) || []).filter(x => x.prov);
+        if (sim.length === 1 && two(r.name).includes(' ')) { c = sim[0]; how = 'nome simile'; }
+      }
+    }
+    rows.push({ roster: r, customer: c, how });
+    if (c && !linked.has(c.uuid || c.id)) linked.set(c.uuid || c.id, { customer: c, how, roster: r });
+  }
+  const byId = new Map(customers.map(c => [c.uuid || c.id, c]));
+  for (const m of members) {
+    if (m.included === false) linked.delete(m.customerId);
+    else if (byId.has(m.customerId)) linked.set(m.customerId, { customer: byId.get(m.customerId), how: 'a mano', roster: linked.get(m.customerId)?.roster || null });
+  }
+  return { soci: [...linked.values()], notClients: rows.filter(x => !x.customer).map(x => x.roster) };
+}
+
+// Premio di una parte dell'accordo su un fatturato (base già senza trasporti)
+//  flat:  { type: 'flat', pct }
+//  steps: { type: 'steps', steps: [[soglia, pct], …], tolerance } → vale lo scaglione più alto raggiunto, su tutto il fatturato
+function partPremium(part, base) {
+  if (!part || !(base > 0)) return { pct: 0, amount: 0, reached: null, next: null };
+  if (part.type === 'flat') return { pct: +part.pct || 0, amount: r2(base * (+part.pct || 0) / 100), reached: null, next: null };
+  const tol = Number(part.tolerance) || 0;
+  const steps = [...(part.steps || [])].map(([t, p]) => [Number(t), Number(p)]).sort((a, b) => a[0] - b[0]);
+  let reached = null; for (const s of steps) if (base >= s[0] * (1 - tol)) reached = s;
+  const next = steps.find(s => base < s[0] * (1 - tol)) || null;
+  const pct = reached ? reached[1] : 0;
+  return { pct, amount: r2(base * pct / 100), reached, next: next ? { threshold: next[0], pct: next[1], missing: r2(next[0] * (1 - tol) - base) } : null };
+}
+
+function premium(rules, base) {
+  const parts = (rules?.parts || []).map(p => ({ ...p, ...partPremium(p, base) }));
+  return { parts, pct: r2(parts.reduce((s, p) => s + p.pct, 0)), amount: r2(parts.reduce((s, p) => s + p.amount, 0)) };
+}
+
+// Margine sul prodotto di un cliente nell'anno (righe importate dalla «Lista margine contribuzione» RADIX)
+function productMargin(m) {
+  if (!m) return null;
+  const g = (m.groups || []).filter(x => !NON_PRODUCT_RADIX_GROUPS.includes(x.g));
+  const rev = g.reduce((s, x) => s + (+x.rev || 0), 0), mc = g.reduce((s, x) => s + (+x.mc || 0), 0);
+  return { rev: r2(rev), mc: r2(mc), pct: rev ? r2(mc / rev * 100) : null };
+}
+
+// Numeri di un gruppo per l'anno scelto
+function groupNumbers(group, soci, year, { margins = new Map(), asOf = null } = {}) {
+  const prev = String(+year - 1);
+  const rows = soci.map(({ customer: c, how }) => {
+    const m = productMargin(margins.get(c.id + '|' + year));
+    return { c, how, rev: productRevenue(c, year), revPrev: productRevenue(c, prev), margin: m };
+  }).sort((a, b) => b.rev - a.rev || b.revPrev - a.revPrev);
+  const rev = r2(rows.reduce((s, r) => s + r.rev, 0)), revPrev = r2(rows.reduce((s, r) => s + r.revPrev, 0));
+  const withM = rows.filter(r => r.margin && r.margin.rev > 0);
+  const mRev = withM.reduce((s, r) => s + r.margin.rev, 0), mMc = withM.reduce((s, r) => s + r.margin.mc, 0);
+  const share = asOf && asOf.slice(0, 4) === String(year) ? seasonShare(asOf) : 1;
+  const forecast = r2(rev / share);
+  const now = premium(group.rules, rev), end = premium(group.rules, forecast);
+  return { year: String(year), rows, rev, revPrev, delta: revPrev ? r2((rev - revPrev) / revPrev * 100) : null,
+    active: rows.filter(r => r.rev > 0).length, marginPct: mRev ? r2(mMc / mRev * 100) : null, marginEur: r2(mMc), marginCoverage: rev ? r2(mRev / rev * 100) : 0,
+    asOf, share, forecast, premiumNow: now, premiumEnd: end };
+}
+
+// Fatture (o note di credito) di premio attese per l'anno: dalle scadenze scritte nell'accordo (rules.parts[].invoices)
+//  invoices: [{ label, share (quota del fatturato dell'anno, es. 0.517 per il 1° semestre), due: 'MM-DD', nextYear: true|false, by: 'chi la emette' }]
+function expectedInvoices(group, nums, todayIso) {
+  const y = +nums.year, out = [];
+  for (const p of nums.premiumEnd.parts) {
+    for (const inv of p.invoices || [{ label: 'A fine anno', share: 1, due: '01-31', nextYear: true }]) {
+      const due = `${inv.nextYear ? y + 1 : y}-${inv.due}`;
+      // quota del fatturato del periodo (da «from» a «share», cumulati sull'anno); a volume vale lo scaglione previsto a fine anno
+      const base = nums.forecast * ((inv.share ?? 1) - (inv.from ?? 0));
+      out.push({ group: group.name, groupId: group.id, part: p.label, label: inv.label, by: inv.by || group.name, due,
+        amount: r2(base * p.pct / 100), estimate: true, past: !!todayIso && due < todayIso });
+    }
+  }
+  return out.sort((a, b) => a.due.localeCompare(b.due));
+}
+
+// «Lista margine contribuzione breve» di RADIX (Raggrup.: Gruppi merceologici, Riepilogo: Cliente) letta come testo:
+// righe «  1234 - NOME CLIENTE    2026    quantità   prezzo   importo   MC%   MC totale» sotto l'intestazione del gruppo.
+const numIt = s => { s = String(s ?? '').trim(); if (!s) return 0; return Number(s.replace(/\./g, '').replace(',', '.')); };
+function parseMarginList(text) {
+  const lines = String(text || '').split(/\r?\n/);
+  const head = lines.slice(0, 8).join(' ');
+  if (!/margine contribuzione/i.test(head)) throw new Error('Non sembra la «Lista margine contribuzione» di RADIX');
+  const dm = head.match(/Data\s+doc\.?:\s*(\d{2})\.(\d{2})\.(\d{4})\s*-\s*(\d{2})\.(\d{2})\.(\d{4})/i);
+  const asOf = dm ? `${dm[6]}-${dm[5]}-${dm[4]}` : null;
+  const out = new Map(); let grp = null, years = new Set();
+  // dopo l'anno: quantità, prezzo, importo, MC %, MC totale; le colonne vuote mancano (righe con solo quantità e MC, o senza quantità)
+  const rowRe = /^\s*(\d{1,6})\s+-\s+(.+?)\s+(20\d\d)((?:\s+-?[\d.]+,\d+)*)\s*$/;
+  for (const l of lines) {
+    const t = l.trim();
+    if (/^(\d{2}-[A-Z]|\(NESSUNA)/.test(t) && !rowRe.test(l)) { grp = t; continue; }
+    const m = l.match(rowRe); if (!m || !grp) continue;
+    const [, code, name, year, tail] = m; years.add(year);
+    const n = tail.trim() ? tail.trim().split(/\s+/) : [];
+    const imp = n.length >= 3 ? n[n.length - 3] : 0, mc = n.length >= 2 ? n[n.length - 1] : 0;
+    const k = code + '|' + year;
+    if (!out.has(k)) out.set(k, { customerCode: code, name: name.trim(), year: +year, groups: [] });
+    const g = out.get(k).groups; const e = g.find(x => x.g === grp);
+    if (e) { e.rev = r2(e.rev + numIt(imp)); e.mc = r2(e.mc + numIt(mc)); } else g.push({ g: grp, rev: r2(numIt(imp)), mc: r2(numIt(mc)) });
+  }
+  if (!out.size) throw new Error('Nessuna riga cliente letta: serve il raggruppamento per gruppo merceologico e il riepilogo per cliente');
+  return { asOf, years: [...years].sort(), rows: [...out.values()] };
+}
+
+return { canSeeGroups, NON_PRODUCT_FAMILIES, NON_PRODUCT_RADIX_GROUPS, norm, seasonShare, productRevenue, matchRoster, partPremium, premium, productMargin, groupNumbers, expectedInvoices, parseMarginList };
+})();
 __m["js/data/local-store.js"] = (function () {
 // Archivio locale: dati di riferimento (clienti, prodotti) da hub-data.json,
 // attività (note, follow-up, referenti, offerte, bacheca) salvate nel browser (IndexedDB).
@@ -2257,6 +2435,7 @@ const { checkForecast } = __m["js/core/forecast.js"];
 const { fixProducts } = __m["js/core/product-fixes.js"];
 const { seesThread, isStaffOf, checkMessage, statusAfter } = __m["js/core/messages.js"];
 const { canSeeDirNotes, checkDirNote, checkReply, checkFile, checkTask } = __m["js/core/dir-notes.js"];
+const { canSeeGroups } = __m["js/core/groups.js"];
 const { normTerms, uid, nowIso, visibleTo, nextQuoteNumber, DIREZIONE, CONTACT_KINDS, NOTE_OUTCOMES, makeProspect, checkLink, applyStatus, checkStatusChange, radixNoteView, radixVisible, checkOrderRequest, ORDER_STATES, checkRadixOutcome, radixOfferForAgent, checkStop, checkFiscal, customerEdits, canEditCustomer } = __m["js/data/model.js"];
 function memoryKv(initial = {}) {
   const m = new Map(Object.entries(initial));
@@ -2431,6 +2610,19 @@ function createLocalStore({ data, kv }) {
       const n = (await col('dirNotes')).find(x => x.id === id); if (!n) throw new Error('Nota non trovata');
       if (close && (n.tasks || []).some(t => !t.doneAt)) throw new Error('Prima segna come fatti tutti gli impegni (o toglili)');
       n.status = close ? 'chiusa' : 'aperta'; n.updatedAt = nowIso(); n.updatedBy = s.userId; n.updatedByName = s.name; await save('dirNotes');
+    },
+    // 23/12 Gruppi d'acquisto: nella versione locale vuoti (i dati veri sono solo online, riservati alla Direzione)
+    async groupsData() { const s = mustSession(); if (!canSeeGroups(s)) return null; return { groups: await col('groups'), roster: await col('groupRoster'), members: await col('groupMembers') }; },
+    async customerMargins() { const s = mustSession(); return canSeeGroups(s) ? col('customerMargins') : []; },
+    async setGroupMember(groupId, customerId, included, note = '') {
+      const s = mustSession(); if (!canSeeGroups(s)) throw new Error('Solo Direzione');
+      const list = await col('groupMembers'); const i = list.findIndex(m => m.groupId === groupId && m.customerId === customerId);
+      if (i >= 0) list.splice(i, 1); if (included !== null) list.push({ groupId, customerId, included, note }); await save('groupMembers');
+    },
+    async importMargins(asOf, rows) {
+      const s = mustSession(); if (!canSeeGroups(s)) throw new Error('Solo Direzione');
+      const list = await col('customerMargins'); const years = new Set(rows.map(r => r.year));
+      const keep = list.filter(m => !years.has(m.year)); list.length = 0; list.push(...keep, ...rows.map(r => ({ ...r, asOf }))); await save('customerMargins'); return rows.length;
     },
     dirNoteFilesReady: () => true,
     dirNoteTasksReady: () => true,
@@ -3195,6 +3387,24 @@ function createSupabaseStore({ url, key, fetchImpl = globalThis.fetch, storage =
     async replyDirNote(id, body) { await api('/rest/v1/rpc/hub_dir_note_reply', { method: 'POST', body: { p_note: id, p_body: checkReply(body) } }); },
     async closeDirNote(id, close = true) { await api('/rest/v1/rpc/hub_dir_note_close', { method: 'POST', body: { p_note: id, p_close: close } }); },
     async deleteDirNote(id) { await api('/rest/v1/rpc/hub_dir_note_delete', { method: 'POST', body: { p_note: id } }); },
+    // 23/12 Gruppi d'acquisto (migrazione 20261223090000_hub_gruppi.sql): solo Direzione non Ufficio. Tabella assente = null
+    async groupsData() {
+      const groups = await api('/rest/v1/hub_groups?select=*&order=sort').catch(() => null);
+      if (!groups) return null;
+      const [roster, members] = await Promise.all([pageAll('/rest/v1/hub_group_roster?select=group_id,name,vat,street,cap,city,prov,list_date&order=id'),
+        api('/rest/v1/hub_group_members?select=*').catch(() => [])]);
+      return { groups: groups.map(g => ({ id: g.id, name: g.name, sort: g.sort, ...(g.data || {}), updatedAt: g.updated_at })),
+        roster: roster.map(r => ({ groupId: r.group_id, name: r.name, vat: r.vat, street: r.street, cap: r.cap, city: r.city, prov: r.prov, listDate: r.list_date })),
+        members: members.map(m => ({ groupId: m.group_id, customerId: custCode(m.customer_id) || m.customer_id, included: m.included, note: m.note })) };
+    },
+    async customerMargins() {
+      const rows = await pageAll('/rest/v1/hub_customer_margins?select=customer_code,year,groups,as_of').catch(() => []);
+      return rows.map(r => ({ customerCode: r.customer_code, year: r.year, groups: r.groups || [], asOf: r.as_of }));
+    },
+    async setGroupMember(groupId, customerId, included, note = '') {
+      await api('/rest/v1/rpc/hub_group_member_set', { method: 'POST', body: { p_group: groupId, p_customer: custUuid(customerId), p_included: included, p_note: note } });
+    },
+    async importMargins(asOf, rows) { return api('/rest/v1/rpc/hub_margins_import', { method: 'POST', body: { p_as_of: asOf, p_rows: rows } }); },
     dirNoteFilesReady: () => dirFiles,
     // 23/11 sera: impegni, persone, note nuove (stessa migrazione degli allegati)
     dirNoteTasksReady: () => dirTasks,
@@ -14946,6 +15156,7 @@ const { canUpdateData } = __m["js/views/data-update.js"];
 const { canSeeStrategy } = __m["js/views/strategy.js"];
 const { canSeeOfficeDesk } = __m["js/views/office.js"];
 const { canSeeDirNotes } = __m["js/core/dir-notes.js"];
+const { canSeeGroups } = __m["js/core/groups.js"];
 const { h } = __m["js/ui.js"];
 const { ordersSection } = __m["js/views/orders.js"];
 const { radixOrdersSection } = __m["js/views/radix-orders.js"];
@@ -14962,6 +15173,7 @@ async function viewMore(app) {
   return h('div', { class: 'page' }, h('header', { class: 'page-head' }, h('div', {}, h('h1', {}, 'Altro'))),
     h('div', { class: 'more-list' },
       canSeeStrategy(app.session) ? item('#/strategia', '◆', 'Sales strategy', 'Fasce, interviste, azioni (solo tu)') : null,
+      canSeeGroups(app.session) ? item('#/gruppi', '◈', 'Gruppi d\'acquisto', 'Accordi, premi, fatturato e margine (solo Direzione)') : null,
       canSeeDirNotes(app.session) ? item('#/note', '✎', 'Note di direzione', 'Fornitori, clienti, azienda (non le vedono gli agenti)') : null,
       canSeeOfficeDesk(app.session) ? item('#/ufficio', '⇄', 'Ufficio', 'La scrivania di Christian e Irina') : null,
       item('#/ordini', '⇪', 'Ordini', 'Da inserire in RADIX', n),
@@ -15200,6 +15412,171 @@ function confirmBox(resolve) {
 
 return { stratSvg, viewSystems, viewSystem };
 })();
+__m["js/views/groups.js"] = (function () {
+// Gruppi d'acquisto (23/12/2026, Tommaso): «visualizzazione immediata e semplice». Solo Direzione (Tommaso e Marco).
+// Pagina: in alto una scheda per gruppo con fatturato, margine, premio maturato e a fine anno; sotto le fatture di premio attese.
+// Aprendo un gruppo: accordo, premi, condizioni e soci (fatturato e margine per socio).
+const { h, fill, toast, modal, num, dateIt, today } = __m["js/ui.js"];
+const { canSeeGroups, matchRoster, groupNumbers, expectedInvoices, parseMarginList } = __m["js/core/groups.js"];
+
+const pct = v => v === null || v === undefined || isNaN(v) ? '—' : num(v, 1) + '%';
+const delta = v => v === null || v === undefined ? '' : (v >= 0 ? '+' : '') + num(v, 1) + '%';
+const eur0 = v => String(Math.round(v || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ' €';   // migliaia sempre col punto (anche 2.789 €)
+
+async function load(app) {
+  const [data, customers, margins] = await Promise.all([app.store.groupsData?.() ?? null, app.customers(), app.store.customerMargins?.() ?? []]);
+  if (!data) return null;
+  const m = new Map(margins.map(r => [r.customerCode + '|' + r.year, r]));
+  const asOf = customers.map(c => c.salesAsOf).filter(Boolean).sort().pop() || null;
+  const marginAsOf = margins.map(r => r.asOf).filter(Boolean).sort().pop() || null;
+  return { ...data, customers, margins: m, asOf, marginAsOf };
+}
+
+function yearOf(app, d) {
+  const ys = new Set([d.asOf?.slice(0, 4), String(new Date().getFullYear())].filter(Boolean));
+  const saved = app.cache.groupsYear; return saved && ys.has(saved) ? saved : d.asOf?.slice(0, 4) || String(new Date().getFullYear());
+}
+
+function compute(d, g, year) {
+  const { soci, notClients } = matchRoster(d.roster.filter(r => r.groupId === g.id), d.customers, d.members.filter(m => m.groupId === g.id));
+  return { g, soci, notClients, n: groupNumbers(g, soci, year, { margins: d.margins, asOf: d.asOf }) };
+}
+
+const expiry = (g, todayIso) => {
+  if (!g.validTo) return null;
+  const days = Math.round((new Date(g.validTo) - new Date(todayIso)) / 864e5);
+  return h('span', { class: 'badge ' + (days < 0 ? 'bad' : days <= 45 ? 'warn' : 'ok') }, days < 0 ? 'scaduto il ' + dateIt(g.validTo) : 'fino al ' + dateIt(g.validTo));
+};
+
+function groupCard(x, todayIso) {
+  const { g, n } = x, next = n.premiumEnd.parts.map(p => p.next).filter(Boolean)[0];
+  return h('a', { class: 'card grp-card', href: '#/gruppi/' + encodeURIComponent(g.id) },
+    h('div', { class: 'grp-card-head' }, h('h3', {}, g.name), expiry(g, todayIso)),
+    h('div', { class: 'grp-big' }, eur0(n.rev), h('small', {}, ` fatturato ${n.year}`)),
+    h('p', { class: 'muted small' }, `${n.year - 1}: ${eur0(n.revPrev)} ${delta(n.delta)} · soci attivi ${n.active} su ${x.soci.length}`),
+    h('div', { class: 'grp-row' },
+      h('div', {}, h('small', {}, 'Margine prodotto'), h('strong', { class: n.marginPct !== null && n.marginPct < 20 ? 'bad' : '' }, pct(n.marginPct))),
+      h('div', {}, h('small', {}, 'Premio maturato'), h('strong', {}, eur0(n.premiumNow.amount)), h('span', { class: 'muted small' }, pct(n.premiumNow.pct))),
+      h('div', {}, h('small', {}, n.share < 1 ? 'Premio a fine anno (stima)' : 'Premio dell\'anno'), h('strong', {}, eur0(n.premiumEnd.amount)))),
+    next ? h('p', { class: 'small grp-next' }, `Prossimo scaglione ${num(next.pct, 1)}%: mancano ${eur0(next.missing)}`) : null,
+    /da confermare/i.test(g.rinnovo || '') ? h('p', { class: 'small warn-text' }, 'Rinnovo ' + (+n.year + 1) + ' da confermare') : null);
+}
+
+function invoicesCard(list, todayIso) {
+  const tot = list.filter(i => !i.past).reduce((s, i) => s + i.amount, 0);
+  return h('section', { class: 'card' },
+    h('h2', {}, 'Fatture di premio attese'),
+    h('p', { class: 'muted small' }, `Stima sul fatturato previsto a fine anno, con lo scaglione che si raggiungerà. Da arrivare: ${eur0(tot)}. In grigio quelle che dovrebbero essere già arrivate: da controllare in amministrazione.`),
+    h('div', { class: 'table-wrap' }, h('table', { class: 'table static compact' },
+      h('thead', {}, h('tr', {}, h('th', {}, 'Entro il'), h('th', {}, 'Gruppo'), h('th', {}, 'Cosa'), h('th', {}, 'Chi la emette'), h('th', { class: 'num' }, 'Importo stimato'))),
+      h('tbody', {}, list.length ? list.map(i => h('tr', { class: i.past ? 'muted' : '' }, h('td', {}, dateIt(i.due)), h('td', {}, i.group), h('td', {}, `${i.part} · ${i.label}`), h('td', {}, i.by), h('td', { class: 'num' }, eur0(i.amount))))
+        : h('tr', {}, h('td', { colspan: 5, class: 'muted' }, 'Nessun premio maturato'))))));
+}
+
+async function marginsDialog(app, onDone) {
+  const inp = h('input', { type: 'file', accept: '.txt,.tsv,text/plain' });
+  const out = h('div', { class: 'muted small' });
+  let parsed = null;
+  inp.onchange = async () => {
+    parsed = null; fill(out, 'Leggo il file…');
+    try {
+      const f = inp.files[0]; const buf = await f.arrayBuffer();
+      if (new Uint8Array(buf.slice(0, 4)).join() === '37,80,68,70') throw new Error('Il PDF non si legge in modo affidabile qui: serve l\'esportazione come testo (TXT). Se RADIX non la fa, manda il PDF a Claude.');
+      const text = new TextDecoder('utf-8').decode(buf);
+      parsed = parseMarginList(text);
+      const tot = parsed.rows.reduce((s, r) => s + r.groups.reduce((a, g) => a + g.rev, 0), 0);
+      fill(out, `Anno ${parsed.years.join(', ')} · dati fino al ${dateIt(parsed.asOf)} · ${parsed.rows.length} clienti · ${eur0(tot)} di venduto. Confermando si sostituiscono i margini di quell'anno.`);
+    } catch (e) { fill(out, h('span', { class: 'error' }, e.message)); }
+  };
+  await modal('Aggiorna i margini da RADIX', h('div', { class: 'form' },
+    h('p', {}, 'In RADIX: «Lista margine contribuzione breve», raggruppata per gruppo merceologico, riepilogo per cliente, fatture dall\'1/1 a oggi, esportata come testo (TXT). Caricala qui.'),
+    inp, out), [{ label: 'Annulla', value: null }, { label: 'Carica', primary: true, run: async () => {
+      if (!parsed) throw new Error('Scegli prima il file');
+      const n = await app.store.importMargins(parsed.asOf, parsed.rows.map(r => ({ customerCode: r.customerCode, year: r.year, groups: r.groups })));
+      toast(`Margini aggiornati (${n ?? parsed.rows.length} clienti)`, 'ok'); onDone(); return true; } }]);
+}
+
+function head(app, d, year, extra = null) {
+  const ys = [...new Set([String(new Date().getFullYear()), d.asOf?.slice(0, 4), String(new Date().getFullYear() - 1)].filter(Boolean))].sort().reverse();
+  const sel = h('select', { 'aria-label': 'Anno', onchange: e => { app.cache.groupsYear = e.target.value; app.go(location.hash.slice(2)); } }, ys.map(y => h('option', { value: y, selected: y === year || null }, y)));
+  return h('header', { class: 'page-head' }, h('div', {}, h('h1', {}, extra ? extra : 'Gruppi d\'acquisto'),
+    h('p', { class: 'muted' }, `Solo Direzione. Fatturato RADIX al ${dateIt(d.asOf)} senza trasporti e bancali · margini sul prodotto al ${d.marginAsOf ? dateIt(d.marginAsOf) : '— (da caricare)'}.`)),
+    h('div', { class: 'actions grp-actions' }, sel, h('button', { class: 'btn', onclick: () => marginsDialog(app, () => app.go(location.hash.slice(2))) }, 'Aggiorna margini')));
+}
+
+async function viewGroups(app, id) {
+  const d = await load(app);
+  if (!d) return h('div', { class: 'page' }, h('h1', {}, 'Gruppi d\'acquisto'), h('p', { class: 'muted' }, 'La sezione non è ancora attiva: manca la migrazione 20261223090000_hub_gruppi.sql con i dati dei gruppi.'));
+  const year = yearOf(app, d), t = today();
+  const all = d.groups.map(g => compute(d, g, year));
+  if (id) { const x = all.find(a => a.g.id === id); if (!x) { app.go('gruppi'); return h('div'); } return detail(app, d, x, year, t); }
+  const tot = all.reduce((s, x) => ({ rev: s.rev + x.n.rev, mc: s.mc + x.n.marginEur, end: s.end + x.n.premiumEnd.amount, now: s.now + x.n.premiumNow.amount }), { rev: 0, mc: 0, end: 0, now: 0 });
+  const mRev = all.reduce((s, x) => s + x.n.rows.filter(r => r.margin).reduce((a, r) => a + r.margin.rev, 0), 0);
+  const inv = all.flatMap(x => expectedInvoices(x.g, x.n, t)).filter(i => i.amount > 0).sort((a, b) => a.due.localeCompare(b.due) || a.group.localeCompare(b.group));
+  return h('div', { class: 'page grp-page' }, head(app, d, year),
+    h('div', { class: 'kpis' },
+      h('div', { class: 'kpi' }, h('small', {}, `Fatturato gruppi ${year}`), h('strong', {}, eur0(tot.rev))),
+      h('div', { class: 'kpi' }, h('small', {}, 'Margine sul prodotto'), h('strong', {}, pct(mRev ? tot.mc / mRev * 100 : null))),
+      h('div', { class: 'kpi' }, h('small', {}, 'Premi maturati'), h('strong', {}, eur0(tot.now))),
+      h('div', { class: 'kpi' }, h('small', {}, 'Premi a fine anno (stima)'), h('strong', {}, eur0(tot.end)), h('span', {}, tot.mc ? `${num(tot.end / tot.mc * 100, 1)}% del margine` : ''))),
+    h('div', { class: 'grp-grid' }, all.map(x => groupCard(x, t))),
+    invoicesCard(inv, t));
+}
+
+function detail(app, d, x, year, t) {
+  const { g, n, notClients } = x;
+  const refresh = () => app.go('gruppi/' + encodeURIComponent(g.id));
+  const setMember = async (c, included) => { try { await app.store.setGroupMember(g.id, c.id, included); toast(included === false ? 'Tolto dai soci' : 'Aggiunto ai soci', 'ok'); refresh(); } catch (e) { toast(e.message, 'error'); } };
+  const add = async () => { const c = await app.ui.pickCustomer(app, { title: 'Aggiungi un socio di ' + g.name }); if (c) setMember(c, true); };
+  const howBadge = how => how === 'nome simile' ? h('span', { class: 'badge match possibile', title: 'Collegato per somiglianza del nome: controlla' }, 'da controllare') : how === 'a mano' ? h('span', { class: 'badge muted' }, 'a mano') : null;
+  const parts = n.premiumEnd.parts.map((p, i) => {
+    const now = n.premiumNow.parts[i];
+    const scale = p.type === 'flat' ? `${num(p.pct, 1)}% su tutto` : (p.steps || []).map(([s, v]) => `${num(v, 1)}% da ${eur0(s)}`).join(' · ') + (p.tolerance ? ` (tolleranza ${num(p.tolerance * 100, 0)}%)` : '');
+    return h('tr', {}, h('td', {}, h('strong', {}, p.label), h('br'), h('small', { class: 'muted' }, 'a ' + (p.payee || g.name))), h('td', {}, scale),
+      h('td', { class: 'num' }, eur0(now.amount), h('br'), h('small', { class: 'muted' }, pct(now.pct))), h('td', { class: 'num' }, eur0(p.amount), h('br'), h('small', { class: 'muted' }, pct(p.pct))),
+      h('td', { class: 'small' }, p.next ? `${num(p.next.pct, 1)}%: mancano ${eur0(p.next.missing)}` : '—'));
+  });
+  const inv = expectedInvoices(g, n, t).filter(i => i.amount > 0);
+  return h('div', { class: 'page grp-page' }, h('p', {}, h('a', { href: '#/gruppi' }, '← Gruppi d\'acquisto')), head(app, d, year, g.name),
+    h('div', { class: 'kpis' },
+      h('div', { class: 'kpi' }, h('small', {}, `Fatturato ${year}`), h('strong', {}, eur0(n.rev)), h('span', {}, `${year - 1}: ${eur0(n.revPrev)} ${delta(n.delta)}`)),
+      h('div', { class: 'kpi' }, h('small', {}, 'Margine sul prodotto'), h('strong', {}, pct(n.marginPct)), h('span', {}, n.marginPct === null ? 'margini da caricare' : `${eur0(n.marginEur)} · su ${num(n.marginCoverage, 0)}% del fatturato`)),
+      h('div', { class: 'kpi' }, h('small', {}, 'Premio maturato'), h('strong', {}, eur0(n.premiumNow.amount)), h('span', {}, pct(n.premiumNow.pct))),
+      h('div', { class: 'kpi' }, h('small', {}, n.share < 1 ? 'Premio a fine anno (stima)' : 'Premio dell\'anno'), h('strong', {}, eur0(n.premiumEnd.amount)), h('span', {}, n.share < 1 ? `fatturato previsto ${eur0(n.forecast)}` : ''))),
+    (g.warnings || []).length ? h('section', { class: 'card grp-warn' }, h('h2', {}, 'Da chiarire'), h('ul', {}, g.warnings.map(w => h('li', {}, w)))) : null,
+    h('section', { class: 'card' }, h('h2', {}, 'Premi'), h('p', { class: 'muted small' }, 'Base: ' + (g.rules?.base || 'fatturato ai soci senza trasporti')),
+      h('div', { class: 'table-wrap' }, h('table', { class: 'table static compact' }, h('thead', {}, h('tr', {}, h('th', {}, 'Voce'), h('th', {}, 'Regola'), h('th', { class: 'num' }, 'Maturato'), h('th', { class: 'num' }, 'Fine anno'), h('th', {}, 'Prossimo scaglione'))), h('tbody', {}, parts))),
+      inv.length ? h('h3', { class: 'grp-sub' }, 'Fatture attese') : null, inv.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'table static compact' }, h('thead', {}, h('tr', {}, h('th', {}, 'Entro il'), h('th', {}, 'Cosa'), h('th', {}, 'Chi la emette'), h('th', { class: 'num' }, 'Importo stimato'))),
+        h('tbody', {}, inv.map(i => h('tr', { class: i.past ? 'muted' : '' }, h('td', {}, dateIt(i.due)), h('td', {}, `${i.part} · ${i.label}`), h('td', {}, i.by), h('td', { class: 'num' }, eur0(i.amount))))))) : null),
+    h('section', { class: 'card' }, h('h2', {}, 'Accordo'),
+      h('dl', { class: 'grp-dl' },
+        h('dt', {}, 'Controparte'), h('dd', {}, g.ragione || '—'),
+        h('dt', {}, 'Validità'), h('dd', {}, `${dateIt(g.validFrom)} – ${dateIt(g.validTo)} `, expiry(g, t)),
+        h('dt', {}, 'Rinnovo'), h('dd', {}, g.rinnovo || '—'),
+        h('dt', {}, 'Firma'), h('dd', {}, g.firma || '—'),
+        h('dt', {}, 'Listino'), h('dd', {}, g.listino || '—'),
+        h('dt', {}, 'Soci'), h('dd', {}, g.soci || '—'),
+        h('dt', {}, 'Documenti'), h('dd', {}, (g.files || []).map(f => h('div', { class: 'small' }, 'OneDrive › Desktop › 00_NORDTEX › ' + f)))),
+      (g.notes || []).length ? h('ul', { class: 'small' }, g.notes.map(x => h('li', {}, x))) : null),
+    h('section', { class: 'card' }, h('h2', {}, 'Condizioni'),
+      h('div', { class: 'table-wrap' }, h('table', { class: 'table static compact' }, h('tbody', {}, (g.conditions || []).map(([k, v]) => h('tr', {}, h('th', {}, k), h('td', {}, v))))))),
+    h('section', { class: 'card' }, h('div', { class: 'card-head' }, h('h2', {}, `Soci clienti NORDTEX (${x.soci.length})`), h('button', { class: 'btn', onclick: add }, '+ Aggiungi socio')),
+      h('p', { class: 'muted small' }, 'Collegati all\'elenco del gruppo per P.IVA o per nome e provincia. «Da controllare» = nome solo simile. Fatturato senza trasporti e bancali; margine sul prodotto dalla lista RADIX.'),
+      h('div', { class: 'table-wrap' }, h('table', { class: 'table compact' },
+        h('thead', {}, h('tr', {}, h('th', {}, 'Socio'), h('th', {}, 'Commerciale'), h('th', { class: 'num' }, year), h('th', { class: 'num' }, String(year - 1)), h('th', { class: 'num' }, 'Margine'), h('th', {}, ''))),
+        h('tbody', {}, n.rows.map(r => h('tr', { onclick: e => { if (!e.target.closest('button')) app.go('agenda/' + encodeURIComponent(r.c.id)); } },
+          h('td', {}, h('strong', {}, r.c.name), ' ', howBadge(r.how), h('br'), h('small', { class: 'muted' }, [r.c.id, r.c.city, r.c.prov].filter(Boolean).join(' · '))),
+          h('td', { class: 'small' }, r.c.assignee || '—'),
+          h('td', { class: 'num' }, eur0(r.rev)), h('td', { class: 'num' }, eur0(r.revPrev)),
+          h('td', { class: 'num' + (r.margin?.pct !== null && r.margin?.pct !== undefined && r.margin.pct < 20 ? ' bad' : '') }, r.margin ? pct(r.margin.pct) : '—'),
+          h('td', {}, h('button', { class: 'btn small', title: 'Non è socio: toglilo', onclick: () => setMember(r.c, false) }, 'Togli'))))))),
+      notClients.length ? h('details', { class: 'top-items' }, h('summary', {}, `Nell'elenco del gruppo ma non nostri clienti (${notClients.length}): potenziale`),
+        h('div', { class: 'table-wrap' }, h('table', { class: 'table static compact' }, h('tbody', {}, notClients.map(r => h('tr', {}, h('td', {}, r.name), h('td', { class: 'small' }, [r.city, r.prov].filter(Boolean).join(' · ')), h('td', { class: 'small muted' }, r.vat || '')))))),
+        h('p', { class: 'muted small' }, 'Elenco del ' + (notClients[0]?.listDate || '—'))) : null));
+}
+
+return { viewGroups, canSeeGroups };
+})();
 __m["js/main.js"] = (function () {
 // NORDTEX HUB — piattaforma commerciale unica (Agenti e Direzione)
 const { h, toast, eur, dateTimeIt, modal } = __m["js/ui.js"];
@@ -15229,6 +15606,7 @@ const { canSeeSystems } = __m["js/core/systems.js"];
 const { viewDataUpdate, canUpdateData } = __m["js/views/data-update.js"];
 const { viewStrategy, canSeeStrategy } = __m["js/views/strategy.js"];
 const { viewDirNotes, canSeeDirNotes, dirNotesBadge, newDirNote } = __m["js/views/dir-notes.js"];
+const { viewGroups, canSeeGroups } = __m["js/views/groups.js"];
 const VERSION = '1.0.0';
 
 // Navigazione (01/11): le offerte hanno una voce propria; il profilo è l'iniziale in alto a destra (telefono) o il nome in basso (computer)
@@ -15245,6 +15623,7 @@ const NAV = [
   { id: 'giacenze', label: 'Giacenze', icon: '▦', phoneDir: false },   // 04/11 (Nonini non la trovava in Mappe): sul telefono degli agenti è una voce della barra in basso; Direzione da Altro
   { id: 'sistemi', label: 'Sistemi', icon: '▥', only: canSeeSystems, phone: false },
   { id: 'strategia', label: 'Sales strategy', icon: '◆', only: canSeeStrategy, group: 'Direzione', phone: false },   // 08/11: gestionale della Direzione, solo Tommaso
+  { id: 'gruppi', label: 'Gruppi d\'acquisto', icon: '◈', only: canSeeGroups, phone: false },   // 23/12: accordi, premi, fatturato e margine dei gruppi; solo Tommaso e Marco
   { id: 'note', label: 'Note di direzione', icon: '✎', only: canSeeDirNotes, phone: false },   // 23/11 (Marco): fornitori, clienti, azienda; Direzione e Ufficio
   { id: 'rete', label: 'Attività rete', icon: '↻', dir: true, phone: false },
   { id: 'manager', label: 'Area manager', icon: '▤', dir: true, phone: false },
@@ -15399,7 +15778,7 @@ function shell(active, content, key = active) {
   const nav = items.filter(n => n.side !== false).flatMap(n => [n.group ? h('div', { class: 'nav-group' }, n.group) : null,
     h('a', { href: '#/' + n.id, class: 'nav-item' + (active === n.id ? ' active' : '') }, h('span', { class: 'ico', 'aria-hidden': 'true' }, n.icon), h('span', {}, n.label), badge(n.id))]);
   const tabs = items.filter(n => n.phone !== false && !(isDir && n.phoneDir === false) && !(office && n.id === 'giacenze'));
-  const tabActive = id => active === id || (id === 'altro' && ['ordini', 'rete', 'manager', 'mappe', 'giacenze', 'sistemi', 'dati', 'ufficio', 'strategia', 'note'].includes(active) && isDir);
+  const tabActive = id => active === id || (id === 'altro' && ['ordini', 'rete', 'manager', 'mappe', 'giacenze', 'sistemi', 'dati', 'ufficio', 'strategia', 'note', 'gruppi'].includes(active) && isDir);
   const who = h('div', { class: 'who' }, h('a', { href: '#/profilo', class: 'who-name' }, h('strong', {}, pv ? pv.by : app.session.name)), h('small', {}, pv ? 'Direzione · anteprima' : app.session.readOnly ? 'Sola lettura' : office ? 'Ufficio' : isDir ? 'Direzione' : (app.session.assignee || 'Agente')),
     h('button', { class: 'link', onclick: signOut }, 'Esci'));
   const bar = pv ? h('div', { class: 'preview-bar', role: 'status' }, h('span', {}, h('strong', {}, 'Anteprima '), app.session.assignee, h('small', {}, ' · sola lettura')),
@@ -15499,7 +15878,7 @@ async function render() {
   const [route, ...args] = location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
   if (!app.session) { root.replaceChildren(loginView()); return; }
   const seq = ++renderSeq;
-  const views = { home: viewHome, agenda: viewAgenda, preventivi: viewQuotes, offerta: viewQuoteEditor, bacheca: viewBoard, rete: viewNetwork, manager: viewManager, mappe: viewMaps, giacenze: viewStock, ufficio: viewOfficeHome, profilo: viewAccount, ordini: viewOrders, altro: viewMore, rxofferta: viewRadixOffer, giri: viewPlans, giro: viewPlan, sistemi: viewSystems, sistema: viewSystem, dati: viewDataUpdate, primi: viewFirstSteps, strategia: viewStrategy, note: viewDirNotes };
+  const views = { home: viewHome, agenda: viewAgenda, preventivi: viewQuotes, offerta: viewQuoteEditor, bacheca: viewBoard, rete: viewNetwork, manager: viewManager, mappe: viewMaps, giacenze: viewStock, ufficio: viewOfficeHome, profilo: viewAccount, ordini: viewOrders, altro: viewMore, rxofferta: viewRadixOffer, giri: viewPlans, giro: viewPlan, sistemi: viewSystems, sistema: viewSystem, dati: viewDataUpdate, primi: viewFirstSteps, strategia: viewStrategy, note: viewDirNotes, gruppi: viewGroups };
   const key = views[route] ? route : 'home';
   if (['rete', 'manager', 'ordini', 'altro'].includes(key) && app.session.role !== 'direzione') { app.go('home'); return; }
   // 07/11: Primi passi al primo accesso dell'agente (spento finché la 1.0 non va a tutta la rete, con Meridian)
@@ -15507,6 +15886,7 @@ async function render() {
   if (key === 'ufficio' && !canSeeOfficeDesk(app.session)) { app.go('home'); return; }
   if (key === 'strategia' && !canSeeStrategy(app.session)) { app.go('home'); return; }
   if (key === 'note' && !canSeeDirNotes(app.session)) { app.go('home'); return; }
+  if (key === 'gruppi' && !canSeeGroups(app.session)) { app.go('home'); return; }
   if (isOffice(app.session) && ['ufficio', 'rete', 'manager', 'mappe', 'giri', 'giro', 'sistemi', 'sistema', 'altro'].includes(key)) { app.go('home'); return; }
   // vecchi collegamenti alle schede della Home (prima del 01/11 sera)
   if (key === 'home' && args[0]) { const to = { attivita: 'rete', ordini: 'ordini', bacheca: 'bacheca', manager: 'manager' }[args[0]]; if (to) { app.go(to); return; } }
