@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: https://tile.openstreetmap.org; font-src data:; media-src blob:; connect-src 'self' https://lwjpkmwakpnhmdnvhewb.supabase.co https://nominatim.openstreetmap.org https://router.project-osrm.org; base-uri 'none'; form-action 'none'">
-<meta name="ntx-build" content="8dfcb04ea5ce">
+<meta name="ntx-build" content="2a5cfa50d634">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#ffffff">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -1241,7 +1241,7 @@ h1 + .fix-note{margin:-4px 0 4px}
 .grp-sub{font-size:.95rem;margin:16px 0 6px}
 
 </style>
-<script>window.NTX_CONFIG = {"mode":"supabase","build":"online","supabaseUrl":"https://lwjpkmwakpnhmdnvhewb.supabase.co","supabaseKey":"sb_publishable_ZUOI7VornVnuxU8zMJpL2w_EooZZob8","buildId":"8dfcb04ea5ce"};</script>
+<script>window.NTX_CONFIG = {"mode":"supabase","build":"online","supabaseUrl":"https://lwjpkmwakpnhmdnvhewb.supabase.co","supabaseKey":"sb_publishable_ZUOI7VornVnuxU8zMJpL2w_EooZZob8","buildId":"2a5cfa50d634"};</script>
 </head>
 <body>
 <div id="app"><div class="login"><p class="muted">Caricamento…</p></div></div>
@@ -2278,9 +2278,10 @@ const NON_PRODUCT_FAMILIES = ['Trasporti e bancali', 'Acconti e spese senza arti
 const NON_PRODUCT_RADIX_GROUPS = ['00-SERVICE', '(NESSUNA CLASSIFICAZIONE ARTICOLI)'];
 
 const r2 = v => Math.round((Number(v) || 0) * 100) / 100;
-const norm = s => String(s ?? '').normalize('NFKD').replace(/[̀-ͯ]/g, '').toUpperCase()
-  .replace(/\b(S\.?R\.?L\.?S?|S\.?P\.?A\.?|S\.?N\.?C\.?|S\.?A\.?S\.?|SOC\.? ?COOP\.?|SCARL|S\.?C\.?A\.?R\.?L\.?|UNIPERSONALE|DI|&|E C\.?|C\.)\b/g, ' ')
-  .replace(/[^A-Z0-9]+/g, ' ').trim();
+// Nome per il confronto: senza accenti e punti (S.I.L.L.A. = SILLA, CO.M.ART.E = COMARTE), senza forme societarie
+const LEGAL = new Set(['SRL', 'SRLS', 'SPA', 'SNC', 'SAS', 'SCARL', 'SCPA', 'SCRL', 'SOC', 'COOP', 'UNIPERSONALE', 'DI', 'E', 'C', 'EC', 'F', 'LLI', 'FLLI']);
+const norm = s => String(s ?? '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/\./g, '')
+  .replace(/[^A-Z0-9]+/g, ' ').trim().split(' ').filter(w => w && !LEGAL.has(w)).join(' ');
 const vatOf = s => String(s ?? '').replace(/\D/g, '').replace(/^0*(\d{11})$/, '$1');
 
 // Quota cumulata del fatturato dell'anno per mese (stagionalità del piano 2027: 23,0% · 51,7% · 75,7% · 100% a fine trimestre)
@@ -2303,30 +2304,33 @@ function productRevenue(c, year) {
 // Soci di un gruppo: elenco del gruppo (roster) collegato ai clienti dell'HUB per P.IVA o per nome + provincia,
 // più le correzioni a mano della Direzione (members: { customerId, included }).
 function matchRoster(roster = [], customers = [], members = []) {
-  const byVat = new Map(), byName = new Map(), byTwo = new Map();
-  const two = s => norm(s).split(' ').filter(w => w.length > 1).slice(0, 2).join(' ');
-  const push = (m, k, c) => { if (!k) return; if (!m.has(k)) m.set(k, []); m.get(k).push(c); };
+  const byVat = new Map(), list = [];
   for (const c of customers) {
     if (c.isTest) continue;
     const v = vatOf(c.vat); if (v.length === 11) byVat.set(v, c);
-    push(byName, norm(c.name), c); push(byTwo, two(c.name), c);
+    const w = norm(c.name).split(' ').filter(Boolean); list.push({ c, w, k: w.join(''), prov: String(c.prov || '').toUpperCase() });
   }
-  const sameProv = (r, list) => list.filter(x => !r.prov || !x.prov || String(x.prov).toUpperCase() === String(r.prov).toUpperCase());
+  const sameProv = (r, x) => !r.prov || !x.prov || x.prov === String(r.prov).toUpperCase();
   const linked = new Map(), rows = [];
+  const link = (c, how, r) => { const id = c.uuid || c.id, prev = linked.get(id);
+    if (!prev || (prev.how === 'nome simile' && how !== 'nome simile')) linked.set(id, { customer: c, how, roster: r }); };
   for (const r of roster) {
-    let c = null, how = '';
+    const found = [];
     const v = vatOf(r.vat);
-    if (v.length === 11 && byVat.has(v)) { c = byVat.get(v); how = 'P.IVA'; }
+    if (v.length === 11 && byVat.has(v)) found.push([byVat.get(v), 'P.IVA']);
     else {
-      const same = sameProv(r, byName.get(norm(r.name)) || []);
-      if (same.length === 1) { c = same[0]; how = 'nome'; }
-      else if (r.prov) {   // prime due parole del nome e stessa provincia: probabile, da controllare
-        const sim = sameProv(r, byTwo.get(two(r.name)) || []).filter(x => x.prov);
-        if (sim.length === 1 && two(r.name).includes(' ')) { c = sim[0]; how = 'nome simile'; }
+      const rw = norm(r.name).split(' ').filter(Boolean), rk = rw.join('');
+      if (rk.length >= 3) {
+        // stesso nome (anche scritto staccato: EDIL2000 = EDIL 2000) o nome del cliente che comincia con quello del gruppo (SILLA → SILLA FAENZA), stessa provincia
+        for (const x of list) if (sameProv(r, x) && (x.k === rk || (rk.length >= 4 && rw.every((t, i) => x.w[i] === t)))) found.push([x.c, 'nome']);
+        if (!found.length && rw.length >= 2 && r.prov) {   // prime due parole uguali e stessa provincia: probabile, da controllare
+          const sim = list.filter(x => x.prov && sameProv(r, x) && x.w[0] === rw[0] && x.w[1] === rw[1]);
+          if (sim.length === 1) found.push([sim[0].c, 'nome simile']);
+        }
       }
     }
-    rows.push({ roster: r, customer: c, how });
-    if (c && !linked.has(c.uuid || c.id)) linked.set(c.uuid || c.id, { customer: c, how, roster: r });
+    for (const [c, how] of found) link(c, how, r);
+    rows.push({ roster: r, customer: found[0]?.[0] || null });
   }
   const byId = new Map(customers.map(c => [c.uuid || c.id, c]));
   for (const m of members) {
