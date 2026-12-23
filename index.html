@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: https://tile.openstreetmap.org; font-src data:; media-src blob:; connect-src 'self' https://lwjpkmwakpnhmdnvhewb.supabase.co https://nominatim.openstreetmap.org https://router.project-osrm.org; base-uri 'none'; form-action 'none'">
-<meta name="ntx-build" content="e7ba6325e00f">
+<meta name="ntx-build" content="ba7848991d5e">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#ffffff">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -1241,7 +1241,7 @@ h1 + .fix-note{margin:-4px 0 4px}
 .grp-sub{font-size:.95rem;margin:16px 0 6px}
 
 </style>
-<script>window.NTX_CONFIG = {"mode":"supabase","build":"online","supabaseUrl":"https://lwjpkmwakpnhmdnvhewb.supabase.co","supabaseKey":"sb_publishable_ZUOI7VornVnuxU8zMJpL2w_EooZZob8","buildId":"e7ba6325e00f"};</script>
+<script>window.NTX_CONFIG = {"mode":"supabase","build":"online","supabaseUrl":"https://lwjpkmwakpnhmdnvhewb.supabase.co","supabaseKey":"sb_publishable_ZUOI7VornVnuxU8zMJpL2w_EooZZob8","buildId":"ba7848991d5e"};</script>
 </head>
 <body>
 <div id="app"><div class="login"><p class="muted">Caricamento…</p></div></div>
@@ -2301,7 +2301,7 @@ function productRevenue(c, year) {
   return r2(tot - out);
 }
 
-// Soci di un gruppo: elenco del gruppo (roster) collegato ai clienti dell'HUB per P.IVA o per nome + provincia,
+// Soci di un gruppo dall'elenco del gruppo (roster) collegato ai clienti dell'HUB per P.IVA o per nome + provincia,
 // più le correzioni a mano della Direzione (members: { customerId, included }).
 function matchRoster(roster = [], customers = [], members = []) {
   const byVat = new Map(), list = [];
@@ -2312,7 +2312,7 @@ function matchRoster(roster = [], customers = [], members = []) {
   }
   const sameProv = (r, x) => !r.prov || !x.prov || x.prov === String(r.prov).toUpperCase();
   const linked = new Map(), rows = [];
-  const link = (c, how, r) => { const id = c.uuid || c.id, prev = linked.get(id);
+  const link = (c, how, r) => { const id = c.id, prev = linked.get(id);
     if (!prev || (prev.how === 'nome simile' && how !== 'nome simile')) linked.set(id, { customer: c, how, roster: r }); };
   for (const r of roster) {
     const found = [];
@@ -2332,12 +2332,54 @@ function matchRoster(roster = [], customers = [], members = []) {
     for (const [c, how] of found) link(c, how, r);
     rows.push({ roster: r, customer: found[0]?.[0] || null });
   }
-  const byId = new Map(customers.map(c => [c.uuid || c.id, c]));
-  for (const m of members) {
-    if (m.included === false) linked.delete(m.customerId);
-    else if (byId.has(m.customerId)) linked.set(m.customerId, { customer: byId.get(m.customerId), how: 'a mano', roster: linked.get(m.customerId)?.roster || null });
-  }
+  applyManual(linked, customers, members);
   return { soci: [...linked.values()], notClients: rows.filter(x => !x.customer).map(x => x.roster) };
+}
+
+// Correzioni a mano della Direzione: il socio si riconosce dal codice cliente (online) o dall'id interno (uuid)
+function applyManual(linked, customers, members) {
+  const byId = new Map(); for (const c of customers) { byId.set(String(c.id), c); if (c.uuid) byId.set(String(c.uuid), c); }
+  for (const m of members) {
+    const c = byId.get(String(m.customerId)); if (!c) continue;
+    if (m.included === false) linked.delete(c.id);
+    else linked.set(c.id, { customer: c, how: 'a mano', roster: linked.get(c.id)?.roster || null });
+  }
+}
+
+// Soci dal codice «Gruppi e consorzi» del cliente in RADIX (classificazione GC, 23/12/2026: fa fede RADIX).
+// codes: Map(codice cliente → numero del gruppo). L'elenco del gruppo serve solo per segnalare le differenze:
+//  notInList  = in RADIX col codice del gruppo ma non nell'elenco aderenti (vale per il premio? da chiarire col gruppo)
+//  notInRadix = nell'elenco aderenti e nostro cliente, ma in RADIX senza quel codice (otherCode = codice che ha, o null)
+// Senza codice RADIX per il gruppo (es. Pianfei, cliente singolo) o senza codici caricati: come prima, dall'elenco.
+function groupSoci(group, roster = [], customers = [], members = [], codes = new Map()) {
+  const code = group?.radixCode ?? null;
+  if (code === null || !codes?.size) return { ...matchRoster(roster, customers, members), source: 'elenco', diff: null };
+  const byList = matchRoster(roster, customers, []);
+  const linked = new Map();
+  for (const c of customers) if (!c.isTest && codes.get(String(c.id)) === +code) linked.set(c.id, { customer: c, how: 'RADIX', roster: null });
+  const listIds = new Set(byList.soci.map(s => s.customer.id));
+  const notInList = roster.length ? [...linked.values()].filter(s => !listIds.has(s.customer.id)).map(s => s.customer) : [];
+  const notInRadix = byList.soci.filter(s => !linked.has(s.customer.id)).map(s => ({ customer: s.customer, how: s.how, otherCode: codes.get(String(s.customer.id)) ?? null }));
+  applyManual(linked, customers, members);
+  return { soci: [...linked.values()], notClients: byList.notClients, source: 'RADIX', diff: { notInList, notInRadix } };
+}
+
+// «Gruppi e consorzi» dall'elenco clienti esportato da RADIX (Clienti › Selezione › Esporta in excel):
+// righe [intestazioni, …]; servono le colonne «N° cliente» e «Gruppi e consorzi». Restituisce [{ customerCode, code }].
+function parseRadixGroupCodes(rows) {
+  const hi = (rows || []).findIndex(r => (r || []).some(v => /^N[°º]?\s*cliente$/i.test(String(v ?? '').trim())));
+  if (hi < 0) throw new Error('Manca la colonna «N° cliente»: esporta l\'elenco da Clienti › Selezione');
+  const head = rows[hi].map(v => String(v ?? '').trim().toLowerCase());
+  const ci = head.findIndex(v => /^n[°º]?\s*cliente$/.test(v)), gi = head.findIndex(v => v === 'gruppi e consorzi');
+  if (gi < 0) throw new Error('Manca la colonna «Gruppi e consorzi»: aggiungila con Selezione colonne (classificazione GC)');
+  const out = [], seen = new Set();
+  for (const r of rows.slice(hi + 1)) {
+    const cc = String(r?.[ci] ?? '').trim().replace(/\.0+$/, ''); if (!/^\d{1,6}$/.test(cc) || seen.has(cc)) continue;
+    seen.add(cc); const g = parseInt(String(r?.[gi] ?? '').trim(), 10);
+    if (g > 0 && g < 100) out.push({ customerCode: cc, code: g });
+  }
+  if (!out.length) throw new Error('Nessun cliente con «Gruppi e consorzi» compilato');
+  return { rows: out, customers: seen.size };
 }
 
 // Premio di una parte dell'accordo su un fatturato (base già senza trasporti)
@@ -2431,7 +2473,7 @@ function parseMarginList(text) {
   return { asOf, years: [...years].sort(), rows: [...out.values()] };
 }
 
-return { canSeeGroups, NON_PRODUCT_FAMILIES, NON_PRODUCT_RADIX_GROUPS, norm, seasonShare, productRevenue, matchRoster, partPremium, premium, productMargin, groupNumbers, expectedInvoices, parseMarginList };
+return { canSeeGroups, NON_PRODUCT_FAMILIES, NON_PRODUCT_RADIX_GROUPS, norm, seasonShare, productRevenue, matchRoster, groupSoci, parseRadixGroupCodes, partPremium, premium, productMargin, groupNumbers, expectedInvoices, parseMarginList };
 })();
 __m["js/data/local-store.js"] = (function () {
 // Archivio locale: dati di riferimento (clienti, prodotti) da hub-data.json,
@@ -2618,7 +2660,7 @@ function createLocalStore({ data, kv }) {
       n.status = close ? 'chiusa' : 'aperta'; n.updatedAt = nowIso(); n.updatedBy = s.userId; n.updatedByName = s.name; await save('dirNotes');
     },
     // 23/12 Gruppi d'acquisto: nella versione locale vuoti (i dati veri sono solo online, riservati alla Direzione)
-    async groupsData() { const s = mustSession(); if (!canSeeGroups(s)) return null; return { groups: await col('groups'), roster: await col('groupRoster'), members: await col('groupMembers') }; },
+    async groupsData() { const s = mustSession(); if (!canSeeGroups(s)) return null; return { groups: await col('groups'), roster: await col('groupRoster'), members: await col('groupMembers'), codes: await col('customerGroups') }; },
     async customerMargins() { const s = mustSession(); return canSeeGroups(s) ? col('customerMargins') : []; },
     async setGroupMember(groupId, customerId, included, note = '') {
       const s = mustSession(); if (!canSeeGroups(s)) throw new Error('Solo Direzione');
@@ -2629,6 +2671,10 @@ function createLocalStore({ data, kv }) {
       const s = mustSession(); if (!canSeeGroups(s)) throw new Error('Solo Direzione');
       const list = await col('customerMargins'); const years = new Set(rows.map(r => r.year));
       const keep = list.filter(m => !years.has(m.year)); list.length = 0; list.push(...keep, ...rows.map(r => ({ ...r, asOf }))); await save('customerMargins'); return rows.length;
+    },
+    async importGroupCodes(asOf, rows) {
+      const s = mustSession(); if (!canSeeGroups(s)) throw new Error('Solo Direzione');
+      const list = await col('customerGroups'); list.length = 0; list.push(...rows.map(r => ({ ...r, asOf }))); await save('customerGroups'); return rows.length;
     },
     dirNoteFilesReady: () => true,
     dirNoteTasksReady: () => true,
@@ -3397,11 +3443,13 @@ function createSupabaseStore({ url, key, fetchImpl = globalThis.fetch, storage =
     async groupsData() {
       const groups = await api('/rest/v1/hub_groups?select=*&order=sort').catch(() => null);
       if (!groups) return null;
-      const [roster, members] = await Promise.all([pageAll('/rest/v1/hub_group_roster?select=group_id,name,vat,street,cap,city,prov,list_date&order=id'),
-        api('/rest/v1/hub_group_members?select=*').catch(() => [])]);
+      const [roster, members, codes] = await Promise.all([pageAll('/rest/v1/hub_group_roster?select=group_id,name,vat,street,cap,city,prov,list_date&order=id'),
+        api('/rest/v1/hub_group_members?select=*').catch(() => []),
+        pageAll('/rest/v1/hub_customer_groups?select=customer_code,code,as_of').catch(() => [])]);
       return { groups: groups.map(g => ({ id: g.id, name: g.name, sort: g.sort, ...(g.data || {}), updatedAt: g.updated_at })),
         roster: roster.map(r => ({ groupId: r.group_id, name: r.name, vat: r.vat, street: r.street, cap: r.cap, city: r.city, prov: r.prov, listDate: r.list_date })),
-        members: members.map(m => ({ groupId: m.group_id, customerId: custCode(m.customer_id) || m.customer_id, included: m.included, note: m.note })) };
+        members: members.map(m => ({ groupId: m.group_id, customerId: custCode(m.customer_id) || m.customer_id, included: m.included, note: m.note })),
+        codes: codes.map(r => ({ customerCode: r.customer_code, code: r.code, asOf: r.as_of })) };
     },
     async customerMargins() {
       const rows = await pageAll('/rest/v1/hub_customer_margins?select=customer_code,year,groups,as_of').catch(() => []);
@@ -3411,6 +3459,7 @@ function createSupabaseStore({ url, key, fetchImpl = globalThis.fetch, storage =
       await api('/rest/v1/rpc/hub_group_member_set', { method: 'POST', body: { p_group: groupId, p_customer: custUuid(customerId), p_included: included, p_note: note } });
     },
     async importMargins(asOf, rows) { return api('/rest/v1/rpc/hub_margins_import', { method: 'POST', body: { p_as_of: asOf, p_rows: rows } }); },
+    async importGroupCodes(asOf, rows) { return api('/rest/v1/rpc/hub_customer_groups_import', { method: 'POST', body: { p_as_of: asOf, p_rows: rows } }); },
     dirNoteFilesReady: () => dirFiles,
     // 23/11 sera: impegni, persone, note nuove (stessa migrazione degli allegati)
     dirNoteTasksReady: () => dirTasks,
@@ -15423,7 +15472,8 @@ __m["js/views/groups.js"] = (function () {
 // Pagina: in alto una scheda per gruppo con fatturato, margine, premio maturato e a fine anno; sotto le fatture di premio attese.
 // Aprendo un gruppo: accordo, premi, condizioni e soci (fatturato e margine per socio).
 const { h, fill, toast, modal, num, dateIt, today } = __m["js/ui.js"];
-const { canSeeGroups, matchRoster, groupNumbers, expectedInvoices, parseMarginList } = __m["js/core/groups.js"];
+const { canSeeGroups, groupSoci, groupNumbers, expectedInvoices, parseMarginList, parseRadixGroupCodes } = __m["js/core/groups.js"];
+const { readXlsx } = __m["js/core/xlsx-read.js"];
 
 const pct = v => v === null || v === undefined || isNaN(v) ? '—' : num(v, 1) + '%';
 const delta = v => v === null || v === undefined ? '' : (v >= 0 ? '+' : '') + num(v, 1) + '%';
@@ -15435,7 +15485,10 @@ async function load(app) {
   const m = new Map(margins.map(r => [r.customerCode + '|' + r.year, r]));
   const asOf = customers.map(c => c.salesAsOf).filter(Boolean).sort().pop() || null;
   const marginAsOf = margins.map(r => r.asOf).filter(Boolean).sort().pop() || null;
-  return { ...data, customers, margins: m, asOf, marginAsOf };
+  const codeList = data.codes || [];
+  const codes = new Map(codeList.map(r => [String(r.customerCode), +r.code]));
+  const codesAsOf = codeList.map(r => r.asOf).filter(Boolean).sort().pop() || null;
+  return { ...data, customers, margins: m, asOf, marginAsOf, codes, codesAsOf };
 }
 
 function yearOf(app, d) {
@@ -15444,8 +15497,8 @@ function yearOf(app, d) {
 }
 
 function compute(d, g, year) {
-  const { soci, notClients } = matchRoster(d.roster.filter(r => r.groupId === g.id), d.customers, d.members.filter(m => m.groupId === g.id));
-  return { g, soci, notClients, n: groupNumbers(g, soci, year, { margins: d.margins, asOf: d.asOf }) };
+  const { soci, notClients, source, diff } = groupSoci(g, d.roster.filter(r => r.groupId === g.id), d.customers, d.members.filter(m => m.groupId === g.id), d.codes);
+  return { g, soci, notClients, source, diff, n: groupNumbers(g, soci, year, { margins: d.margins, asOf: d.asOf }) };
 }
 
 const expiry = (g, todayIso) => {
@@ -15479,6 +15532,40 @@ function invoicesCard(list, todayIso) {
         : h('tr', {}, h('td', { colspan: 5, class: 'muted' }, 'Nessun premio maturato'))))));
 }
 
+const hasContract = g => g.contract !== false;
+
+// Gruppi senza accordo (codici RADIX senza contratto): solo quanto pesano, niente premi
+function noContractCard(list) {
+  if (!list.length) return null;
+  return h('section', { class: 'card' }, h('h2', {}, 'Gruppi senza accordo'),
+    h('p', { class: 'muted small' }, 'Clienti con il codice del gruppo in RADIX («Gruppi e consorzi»). Nessun premio: solo fatturato e margine.'),
+    h('div', { class: 'table-wrap' }, h('table', { class: 'table compact' },
+      h('thead', {}, h('tr', {}, h('th', {}, 'Gruppo'), h('th', { class: 'num' }, 'Fatturato'), h('th', { class: 'num' }, 'Anno prima'), h('th', { class: 'num' }, 'Margine'), h('th', { class: 'num' }, 'Soci attivi'))),
+      h('tbody', {}, list.map(({ g, n, soci }) => h('tr', { onclick: () => location.hash = '#/gruppi/' + encodeURIComponent(g.id) },
+        h('td', {}, h('strong', {}, g.name)), h('td', { class: 'num' }, eur0(n.rev)), h('td', { class: 'num' }, `${eur0(n.revPrev)} `, h('small', { class: 'muted' }, delta(n.delta))),
+        h('td', { class: 'num' + (n.marginPct !== null && n.marginPct < 20 ? ' bad' : '') }, pct(n.marginPct)), h('td', { class: 'num' }, `${n.active} su ${soci.length}`)))))));
+}
+
+async function codesDialog(app, onDone) {
+  const inp = h('input', { type: 'file', accept: '.xlsx' });
+  const out = h('div', { class: 'muted small' });
+  let parsed = null;
+  inp.onchange = async () => {
+    parsed = null; fill(out, 'Leggo il file…');
+    try {
+      parsed = parseRadixGroupCodes(await readXlsx(await inp.files[0].arrayBuffer()));
+      const by = {}; for (const r of parsed.rows) by[r.code] = (by[r.code] || 0) + 1;
+      fill(out, `${parsed.customers} clienti letti, ${parsed.rows.length} con un gruppo (${Object.entries(by).map(([k, v]) => `${String(k).padStart(2, '0')}: ${v}`).join(' · ')}). Confermando si sostituiscono tutti i codici.`);
+    } catch (e) { fill(out, h('span', { class: 'error' }, e.message)); }
+  };
+  await modal('Aggiorna i soci da RADIX', h('div', { class: 'form' },
+    h('p', {}, 'In RADIX: Clienti › Selezione › Cerca (tutti i clienti), con la colonna «Gruppi e consorzi» (classificazione GC). Tasto destro su una colonna › Esporta in excel. Carica qui il file .xlsx.'),
+    inp, out), [{ label: 'Annulla', value: null }, { label: 'Carica', primary: true, run: async () => {
+      if (!parsed) throw new Error('Scegli prima il file');
+      const n = await app.store.importGroupCodes(today(), parsed.rows);
+      toast(`Soci aggiornati (${n ?? parsed.rows.length} clienti in un gruppo)`, 'ok'); onDone(); return true; } }]);
+}
+
 async function marginsDialog(app, onDone) {
   const inp = h('input', { type: 'file', accept: '.txt,.tsv,text/plain' });
   const out = h('div', { class: 'muted small' });
@@ -15506,34 +15593,38 @@ function head(app, d, year, extra = null) {
   const ys = [...new Set([String(new Date().getFullYear()), d.asOf?.slice(0, 4), String(new Date().getFullYear() - 1)].filter(Boolean))].sort().reverse();
   const sel = h('select', { 'aria-label': 'Anno', onchange: e => { app.cache.groupsYear = e.target.value; app.go(location.hash.slice(2)); } }, ys.map(y => h('option', { value: y, selected: y === year || null }, y)));
   return h('header', { class: 'page-head' }, h('div', {}, h('h1', {}, extra ? extra : 'Gruppi d\'acquisto'),
-    h('p', { class: 'muted' }, `Solo Direzione. Fatturato RADIX al ${dateIt(d.asOf)} senza trasporti e bancali · margini sul prodotto al ${d.marginAsOf ? dateIt(d.marginAsOf) : '— (da caricare)'}.`)),
-    h('div', { class: 'actions grp-actions' }, sel, h('button', { class: 'btn', onclick: () => marginsDialog(app, () => app.go(location.hash.slice(2))) }, 'Aggiorna margini')));
+    h('p', { class: 'muted' }, `Solo Direzione. Fatturato RADIX al ${dateIt(d.asOf)} senza trasporti e bancali · margini sul prodotto al ${d.marginAsOf ? dateIt(d.marginAsOf) : '— (da caricare)'} · soci dal codice RADIX al ${d.codesAsOf ? dateIt(d.codesAsOf) : '— (da caricare)'}.`)),
+    h('div', { class: 'actions grp-actions' }, sel, h('button', { class: 'btn', onclick: () => marginsDialog(app, () => app.go(location.hash.slice(2))) }, 'Aggiorna margini'),
+      h('button', { class: 'btn', onclick: () => codesDialog(app, () => app.go(location.hash.slice(2))) }, 'Aggiorna soci')));
 }
 
 async function viewGroups(app, id) {
   const d = await load(app);
   if (!d) return h('div', { class: 'page' }, h('h1', {}, 'Gruppi d\'acquisto'), h('p', { class: 'muted' }, 'La sezione non è ancora attiva: manca la migrazione 20261223090000_hub_gruppi.sql con i dati dei gruppi.'));
   const year = yearOf(app, d), t = today();
-  const all = d.groups.map(g => compute(d, g, year));
-  if (id) { const x = all.find(a => a.g.id === id); if (!x) { app.go('gruppi'); return h('div'); } return detail(app, d, x, year, t); }
+  const every = d.groups.map(g => compute(d, g, year));
+  if (id) { const x = every.find(a => a.g.id === id); if (!x) { app.go('gruppi'); return h('div'); } return detail(app, d, x, year, t); }
+  const all = every.filter(x => hasContract(x.g)), free = every.filter(x => !hasContract(x.g)).sort((a, b) => b.n.rev - a.n.rev);
   const tot = all.reduce((s, x) => ({ rev: s.rev + x.n.rev, mc: s.mc + x.n.marginEur, end: s.end + x.n.premiumEnd.amount, now: s.now + x.n.premiumNow.amount }), { rev: 0, mc: 0, end: 0, now: 0 });
   const mRev = all.reduce((s, x) => s + x.n.rows.filter(r => r.margin).reduce((a, r) => a + r.margin.rev, 0), 0);
   const inv = all.flatMap(x => expectedInvoices(x.g, x.n, t)).filter(i => i.amount > 0).sort((a, b) => a.due.localeCompare(b.due) || a.group.localeCompare(b.group));
   return h('div', { class: 'page grp-page' }, head(app, d, year),
     h('div', { class: 'kpis' },
-      h('div', { class: 'kpi' }, h('small', {}, `Fatturato gruppi ${year}`), h('strong', {}, eur0(tot.rev))),
+      h('div', { class: 'kpi' }, h('small', {}, `Fatturato gruppi con accordo ${year}`), h('strong', {}, eur0(tot.rev)), h('span', {}, free.length ? `senza accordo: ${eur0(free.reduce((s, x) => s + x.n.rev, 0))}` : '')),
       h('div', { class: 'kpi' }, h('small', {}, 'Margine sul prodotto'), h('strong', {}, pct(mRev ? tot.mc / mRev * 100 : null))),
       h('div', { class: 'kpi' }, h('small', {}, 'Premi maturati'), h('strong', {}, eur0(tot.now))),
       h('div', { class: 'kpi' }, h('small', {}, 'Premi a fine anno (stima)'), h('strong', {}, eur0(tot.end)), h('span', {}, tot.mc ? `${num(tot.end / tot.mc * 100, 1)}% del margine` : ''))),
     h('div', { class: 'grp-grid' }, all.map(x => groupCard(x, t))),
-    invoicesCard(inv, t));
+    invoicesCard(inv, t),
+    noContractCard(free));
 }
 
 function detail(app, d, x, year, t) {
-  const { g, n, notClients } = x;
+  const { g, n, notClients, diff } = x, contract = hasContract(g);
   const refresh = () => app.go('gruppi/' + encodeURIComponent(g.id));
   const setMember = async (c, included) => { try { await app.store.setGroupMember(g.id, c.id, included); toast(included === false ? 'Tolto dai soci' : 'Aggiunto ai soci', 'ok'); refresh(); } catch (e) { toast(e.message, 'error'); } };
   const add = async () => { const c = await app.ui.pickCustomer(app, { title: 'Aggiungi un socio di ' + g.name }); if (c) setMember(c, true); };
+  const codeName = c => { const k = d.codes.get(String(c)); const gg = d.groups.find(z => +z.radixCode === k); return k ? (gg ? gg.name : 'codice ' + String(k).padStart(2, '0')) : 'nessun gruppo'; };
   const howBadge = how => how === 'nome simile' ? h('span', { class: 'badge match possibile', title: 'Collegato per somiglianza del nome: controlla' }, 'da controllare') : how === 'a mano' ? h('span', { class: 'badge muted' }, 'a mano') : null;
   const parts = n.premiumEnd.parts.map((p, i) => {
     const now = n.premiumNow.parts[i];
@@ -15543,6 +15634,21 @@ function detail(app, d, x, year, t) {
       h('td', { class: 'small' }, p.next ? `${num(p.next.pct, 1)}%: mancano ${eur0(p.next.missing)}` : '—'));
   });
   const inv = expectedInvoices(g, n, t).filter(i => i.amount > 0);
+  const diffCard = diff && (diff.notInList.length || diff.notInRadix.length) ? h('section', { class: 'card grp-warn' }, h('h2', {}, 'Differenze tra RADIX e l\'elenco del gruppo'),
+    h('p', { class: 'muted small' }, 'Fa fede il codice «Gruppi e consorzi» di RADIX. Da chiarire col gruppo se valgono per il premio; se in RADIX il codice è sbagliato, lo corregge chi carica i dati RADIX.'),
+    diff.notInList.length ? h('div', {}, h('h3', { class: 'grp-sub' }, `In RADIX nel gruppo ma non nell'elenco aderenti (${diff.notInList.length})`),
+      h('ul', { class: 'small' }, diff.notInList.map(c => h('li', {}, `${c.name} (${[c.id, c.prov].filter(Boolean).join(' · ')}) · ${year}: ${eur0(n.rows.find(r => r.c.id === c.id)?.rev)}`)))) : null,
+    diff.notInRadix.length ? h('div', {}, h('h3', { class: 'grp-sub' }, `Nell'elenco aderenti ma in RADIX non in questo gruppo (${diff.notInRadix.length}): non contati`),
+      h('ul', { class: 'small' }, diff.notInRadix.map(x => h('li', {}, `${x.customer.name} (${[x.customer.id, x.customer.prov].filter(Boolean).join(' · ')}) · in RADIX: ${codeName(x.customer.id)}${x.how === 'nome simile' ? ' · nome solo simile' : ''}`)))) : null) : null;
+  const sociNote = x.source === 'RADIX' ? 'Clienti con il codice del gruppo in RADIX («Gruppi e consorzi»). Fatturato senza trasporti e bancali; margine sul prodotto dalla lista RADIX.'
+    : 'Collegati all\'elenco del gruppo per P.IVA o per nome e provincia. «Da controllare» = nome solo simile. Fatturato senza trasporti e bancali; margine sul prodotto dalla lista RADIX.';
+  if (!contract) return h('div', { class: 'page grp-page' }, h('p', {}, h('a', { href: '#/gruppi' }, '← Gruppi d\'acquisto')), head(app, d, year, g.name),
+    h('p', { class: 'muted' }, 'Gruppo senza accordo con NORDTEX: nessun premio.'),
+    h('div', { class: 'kpis' },
+      h('div', { class: 'kpi' }, h('small', {}, `Fatturato ${year}`), h('strong', {}, eur0(n.rev)), h('span', {}, `${year - 1}: ${eur0(n.revPrev)} ${delta(n.delta)}`)),
+      h('div', { class: 'kpi' }, h('small', {}, 'Margine sul prodotto'), h('strong', {}, pct(n.marginPct)), h('span', {}, n.marginPct === null ? 'margini da caricare' : `${eur0(n.marginEur)} · su ${num(n.marginCoverage, 0)}% del fatturato`)),
+      h('div', { class: 'kpi' }, h('small', {}, 'Soci attivi'), h('strong', {}, `${n.active} su ${x.soci.length}`))),
+    sociCard(app, x, n, year, sociNote, setMember, add, howBadge, notClients));
   return h('div', { class: 'page grp-page' }, h('p', {}, h('a', { href: '#/gruppi' }, '← Gruppi d\'acquisto')), head(app, d, year, g.name),
     h('div', { class: 'kpis' },
       h('div', { class: 'kpi' }, h('small', {}, `Fatturato ${year}`), h('strong', {}, eur0(n.rev)), h('span', {}, `${year - 1}: ${eur0(n.revPrev)} ${delta(n.delta)}`)),
@@ -15550,6 +15656,7 @@ function detail(app, d, x, year, t) {
       h('div', { class: 'kpi' }, h('small', {}, 'Premio maturato'), h('strong', {}, eur0(n.premiumNow.amount)), h('span', {}, pct(n.premiumNow.pct))),
       h('div', { class: 'kpi' }, h('small', {}, n.share < 1 ? 'Premio a fine anno (stima)' : 'Premio dell\'anno'), h('strong', {}, eur0(n.premiumEnd.amount)), h('span', {}, n.share < 1 ? `fatturato previsto ${eur0(n.forecast)}` : ''))),
     (g.warnings || []).length ? h('section', { class: 'card grp-warn' }, h('h2', {}, 'Da chiarire'), h('ul', {}, g.warnings.map(w => h('li', {}, w)))) : null,
+    diffCard,
     h('section', { class: 'card' }, h('h2', {}, 'Premi'), h('p', { class: 'muted small' }, `Base: ${g.rules?.base || 'fatturato ai soci senza trasporti'} · ${year}: ${eur0(n.premiumBase)}`),
       h('div', { class: 'table-wrap' }, h('table', { class: 'table static compact' }, h('thead', {}, h('tr', {}, h('th', {}, 'Voce'), h('th', {}, 'Regola'), h('th', { class: 'num' }, 'Maturato'), h('th', { class: 'num' }, 'Fine anno'), h('th', {}, 'Prossimo scaglione'))), h('tbody', {}, parts))),
       inv.length ? h('h3', { class: 'grp-sub' }, 'Fatture attese') : null, inv.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'table static compact' }, h('thead', {}, h('tr', {}, h('th', {}, 'Entro il'), h('th', {}, 'Cosa'), h('th', {}, 'Chi la emette'), h('th', { class: 'num' }, 'Importo stimato'))),
@@ -15566,8 +15673,13 @@ function detail(app, d, x, year, t) {
       (g.notes || []).length ? h('ul', { class: 'small' }, g.notes.map(x => h('li', {}, x))) : null),
     h('section', { class: 'card' }, h('h2', {}, 'Condizioni'),
       h('div', { class: 'table-wrap' }, h('table', { class: 'table static compact' }, h('tbody', {}, (g.conditions || []).map(([k, v]) => h('tr', {}, h('th', {}, k), h('td', {}, v))))))),
+    sociCard(app, x, n, year, sociNote, setMember, add, howBadge, notClients));
+}
+
+function sociCard(app, x, n, year, sociNote, setMember, add, howBadge, notClients) {
+  return (
     h('section', { class: 'card' }, h('div', { class: 'card-head' }, h('h2', {}, `Soci clienti NORDTEX (${x.soci.length})`), h('button', { class: 'btn', onclick: add }, '+ Aggiungi socio')),
-      h('p', { class: 'muted small' }, 'Collegati all\'elenco del gruppo per P.IVA o per nome e provincia. «Da controllare» = nome solo simile. Fatturato senza trasporti e bancali; margine sul prodotto dalla lista RADIX.'),
+      h('p', { class: 'muted small' }, sociNote),
       h('div', { class: 'table-wrap' }, h('table', { class: 'table compact' },
         h('thead', {}, h('tr', {}, h('th', {}, 'Socio'), h('th', {}, 'Commerciale'), h('th', { class: 'num' }, year), h('th', { class: 'num' }, String(year - 1)), h('th', { class: 'num' }, 'Margine'), h('th', {}, ''))),
         h('tbody', {}, n.rows.map(r => h('tr', { onclick: e => { if (!e.target.closest('button')) app.go('agenda/' + encodeURIComponent(r.c.id)); } },
