@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: https://tile.openstreetmap.org; font-src data:; media-src blob:; connect-src 'self' https://lwjpkmwakpnhmdnvhewb.supabase.co https://nominatim.openstreetmap.org https://router.project-osrm.org; base-uri 'none'; form-action 'none'">
-<meta name="ntx-build" content="c8e7bde309bb">
+<meta name="ntx-build" content="f4fa9d839be5">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#ffffff">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -1263,9 +1263,10 @@ h1 + .fix-note{margin:-4px 0 4px}
 .grp-renew{margin:10px 0 0;color:#a5670a;font-weight:600}
 .table.grp-free tbody tr{cursor:pointer}
 @media (max-width:700px){.grp-tiles{grid-template-columns:1fr}}
+.grp-dl-btns{display:inline-flex;gap:6px;flex-wrap:wrap}
 
 </style>
-<script>window.NTX_CONFIG = {"mode":"supabase","build":"online","supabaseUrl":"https://lwjpkmwakpnhmdnvhewb.supabase.co","supabaseKey":"sb_publishable_ZUOI7VornVnuxU8zMJpL2w_EooZZob8","buildId":"c8e7bde309bb"};</script>
+<script>window.NTX_CONFIG = {"mode":"supabase","build":"online","supabaseUrl":"https://lwjpkmwakpnhmdnvhewb.supabase.co","supabaseKey":"sb_publishable_ZUOI7VornVnuxU8zMJpL2w_EooZZob8","buildId":"f4fa9d839be5"};</script>
 </head>
 <body>
 <div id="app"><div class="login"><p class="muted">Caricamento…</p></div></div>
@@ -2535,17 +2536,36 @@ function groupStatement(group, nums) {
   const rows = nums.rows.filter(r => base(r) !== 0).map(r => ({ code: r.c.id, name: r.c.name, city: r.c.city || '', prov: r.c.prov || '', vat: r.c.vat || '',
     base: r2(base(r)), parts: parts.map(p => r2(base(r) * p.pct / 100)) }));
   const tot = { base: r2(rows.reduce((s, r) => s + r.base, 0)), parts: parts.map((_, i) => r2(rows.reduce((s, r) => s + r.parts[i], 0))) };
-  return { parts: parts.map(p => ({ label: p.label, pct: p.pct, payee: p.payee || group.name })), rows, tot, baseLabel: group.rules?.base || 'Fatturato senza trasporti e bancali' };
+  return { parts: parts.map(p => ({ label: p.label, pct: p.pct, payee: p.payee || group.name, next: p.next || null })), rows, tot, baseLabel: group.rules?.base || 'Fatturato senza trasporti e bancali' };
 }
 
+// Base del premio scritta per il gruppo (testo neutro: niente note interne)
+const publicBase = group => group.rules?.includeTransport ? 'imponibile fatturato ai soci, trasporti compresi' : 'imponibile fatturato ai soci, esclusi trasporti e bancali';
+const pctIt = v => String(Math.round((+v || 0) * 100) / 100).replace('.', ',') + '%';
+
+// Prospetto per socio in Excel, impaginato: intestazione NORDTEX, dati del prospetto, tabella con totali
 function statementSheets(group, nums, { asOf, today } = {}) {
   const st = groupStatement(group, nums);
-  const headRow = ['Codice cliente', 'Ragione sociale', 'Comune', 'Prov.', 'P.IVA', `Base premio ${nums.year}`, ...st.parts.map(p => `${p.label} ${String(p.pct).replace('.', ',')}% (a ${p.payee})`)];
-  const rows = [headRow, ...st.rows.map(r => [r.code, r.name, r.city, r.prov, r.vat, r.base, ...r.parts]), ['', 'TOTALE', '', '', '', st.tot.base, ...st.tot.parts]];
-  const info = [['Voce', 'Valore'], ['Gruppo', group.ragione || group.name], ['Anno', nums.year], ['Dati RADIX al', asOf || ''], ['Base del premio', st.baseLabel],
-    ['Scaglione raggiunto', st.parts.map(p => `${p.label}: ${String(p.pct).replace('.', ',')}%`).join(' · ')], ['Preparato il', today || ''],
-    ['Nota', nums.share < 1 ? 'Anno non concluso: importi sul fatturato fino alla data dei dati RADIX.' : 'Anno concluso.']];
-  return [{ name: 'Prospetto per socio', rows }, { name: 'Note', rows: info }];
+  const nP = st.parts.length, last = 4 + nP + (nP > 1 ? 1 : 0);   // colonne: cod, socio, comune, base, voci, (totale)
+  const L = (v, s = 9) => ({ v, s }), M = v => ({ v, s: 2 }), T = v => ({ v, s: 5 });
+  const head = [T('Codice'), T('Socio'), T('Comune'), T(`Base premio ${nums.year}`), ...st.parts.map(p => T(`${p.label} ${pctIt(p.pct)}`)), ...(nP > 1 ? [T('Totale premio')] : [])];
+  const rows = [
+    [{ v: `Prospetto fatturato e premi ${nums.year}`, s: 4 }],
+    [L('NORDTEX S.r.l. · Chiusa (BZ)')],
+    [],
+    [L('Gruppo'), { v: group.ragione || group.name, s: 1 }],
+    [L('Periodo'), `01/01/${nums.year} – ${asOf || ''}`],
+    [L('Base del premio'), publicBase(group)],
+    [L('Scaglione raggiunto'), st.parts.map(p => `${p.label}: ${pctIt(p.pct)} (a ${p.payee})`).join(' · ')],
+    [L('Data del prospetto'), today || ''],
+    [],
+    head,
+    ...st.rows.map(r => [r.code, r.name, [r.city, r.prov].filter(Boolean).join(' (') + (r.city && r.prov ? ')' : ''), M(r.base), ...r.parts.map(M), ...(nP > 1 ? [M(r.parts.reduce((a, b) => a + b, 0))] : [])]),
+    [{ v: '', s: 6 }, { v: 'Totale', s: 6 }, { v: `${st.rows.length} soci`, s: 6 }, { v: st.tot.base, s: 7 }, ...st.tot.parts.map(v => ({ v, s: 7 })), ...(nP > 1 ? [{ v: st.tot.parts.reduce((a, b) => a + b, 0), s: 7 }] : [])],
+    [],
+    [{ v: 'Importi in euro, IVA esclusa.' + (nums.share < 1 ? ` Dati provvisori al ${asOf || ''}: il prospetto definitivo segue con i dati di fine anno.` : ''), s: 8 }],
+  ];
+  return [{ name: 'Prospetto', rows, cols: [20, 42, 26, 18, ...st.parts.map(() => 20), ...(nP > 1 ? [16] : [])].slice(0, last), freeze: 10, merge: ['A1:F1'] }];
 }
 
 // Fatture di premio arrivate (o note di credito emesse): received = Map(chiave → { amount, date, number })
@@ -2563,7 +2583,7 @@ function potentialRows(notClients, customers) {
   return notClients.map(r => ({ ...r, assignee: zone(r.prov) })).sort((a, b) => String(a.prov).localeCompare(String(b.prov)) || String(a.name).localeCompare(String(b.name)));
 }
 
-return { canSeeGroups, NON_PRODUCT_FAMILIES, NON_PRODUCT_RADIX_GROUPS, norm, seasonShare, productRevenue, matchRoster, groupSoci, parseRadixGroupCodes, partPremium, premium, productMargin, groupNumbers, expectedInvoices, parseMarginList, upcomingReports, groupStatement, statementSheets, invoiceKey, withReceived, potentialRows };
+return { canSeeGroups, NON_PRODUCT_FAMILIES, NON_PRODUCT_RADIX_GROUPS, norm, seasonShare, productRevenue, matchRoster, groupSoci, parseRadixGroupCodes, partPremium, premium, productMargin, groupNumbers, expectedInvoices, parseMarginList, upcomingReports, groupStatement, publicBase, statementSheets, invoiceKey, withReceived, potentialRows };
 })();
 __m["js/data/local-store.js"] = (function () {
 // Archivio locale: dati di riferimento (clienti, prodotti) da hub-data.json,
@@ -7127,7 +7147,8 @@ class PdfDoc {
   }
   underline(x, y, w, size) { this.line(x, y + size * 0.15, x + w, y + size * 0.15, 0.6); }
   line(x1, y1, x2, y2, width = 0.5, gray = 0) { this.cur.push(`${f2(gray)} G ${f2(width)} w ${f2(x1)} ${f2(this.H - y1)} m ${f2(x2)} ${f2(this.H - y2)} l S 0 G`); }
-  rect(x, y, w, h, gray = 0.8) { this.cur.push(`${f2(gray)} g ${f2(x)} ${f2(this.H - y - h)} ${f2(w)} ${f2(h)} re f 0 g`); }
+  // rgb: [r, g, b] 0-255 per un colore pieno (al posto del grigio)
+  rect(x, y, w, h, gray = 0.8, rgb = null) { this.cur.push(`${rgb ? rgb.map(c => f2(c / 255)).join(' ') + ' rg' : f2(gray) + ' g'} ${f2(x)} ${f2(this.H - y - h)} ${f2(w)} ${f2(h)} re f 0 g`); }
   image(jpegB64, x, y, w) {
     const bytes = b64bytes(String(jpegB64).replace(/^data:image\/jpeg;base64,/, '')), sz = jpegSize(bytes);
     const name = 'Im' + (this.images.length + 1); this.images.push({ name, bytes, ...sz });
@@ -13776,16 +13797,26 @@ const colName = i => { let s = ''; i++; while (i > 0) { const m = (i - 1) % 26; 
 // Nomi dei fogli: massimo 31 caratteri, senza : \ / ? * [ ]
 const sheetName = n => String(n || 'Foglio').replace(/[:\\/?*[\]]/g, ' ').slice(0, 31);
 
-function sheetXml(rows) {
-  const out = rows.map((r, ri) => '<row r="' + (ri + 1) + '">' + r.map((v, ci) => {
-    if (v === null || v === undefined || v === '') return '';
-    const ref = colName(ci) + (ri + 1), st = ri === 0 ? ' s="1"' : '';
+// Celle: valore semplice, oppure { v, s } con uno stile di XS (prospetti formattati). Opzioni del foglio:
+// cols: larghezze delle colonne (caratteri); freeze: righe bloccate in alto (default 1); merge: ['A1:F1', …]
+const XS = { normal: 0, head: 1, money: 2, moneyBold: 3, title: 4, th: 5, totalLabel: 6, totalMoney: 7, note: 8, label: 9, pct: 10 };
+function sheetXml(rows, { cols = null, freeze = 1, merge = [] } = {}) {
+  const out = rows.map((r, ri) => '<row r="' + (ri + 1) + '">' + r.map((c, ci) => {
+    const styled = c !== null && typeof c === 'object';
+    const v = styled ? c.v : c;
+    const st = styled && c.s ? ` s="${c.s}"` : (!styled && ri === 0 && freeze === 1 ? ' s="1"' : '');
+    if (v === null || v === undefined || v === '') return st ? `<c r="${colName(ci)}${ri + 1}"${st}/>` : '';
+    const ref = colName(ci) + (ri + 1);
     if (typeof v === 'number' && Number.isFinite(v)) return `<c r="${ref}"${st}><v>${v}</v></c>`;
     return `<c r="${ref}" t="inlineStr"${st}><is><t xml:space="preserve">${esc(v)}</t></is></c>`;
   }).join('') + '</row>').join('');
+  const pane = freeze ? `<pane ySplit="${freeze}" topLeftCell="A${freeze + 1}" activePane="bottomLeft" state="frozen"/>` : '';
+  const colXml = cols ? '<cols>' + cols.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('') + '</cols>' : '';
+  const mergeXml = merge.length ? `<mergeCells count="${merge.length}">` + merge.map(m => `<mergeCell ref="${m}"/>`).join('') + '</mergeCells>' : '';
   return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
-    + '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>'
-    + '<sheetData>' + out + '</sheetData></worksheet>';
+    + (cols ? '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>' : '')
+    + `<sheetViews><sheetView workbookViewId="0" showGridLines="${cols ? 0 : 1}">${pane}</sheetView></sheetViews>`
+    + colXml + '<sheetData>' + out + '</sheetData>' + mergeXml + '<pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/></worksheet>';
 }
 
 /** sheets: [{ name, rows: [[intestazioni], [valori], …] }] → Uint8Array del file .xlsx */
@@ -13805,16 +13836,34 @@ function buildXlsx(sheets, date = new Date()) {
       + names.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')
       + `<Relationship Id="rId${names.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>` },
     { name: 'xl/styles.xml', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
-      + '<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>'
-      + '<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>'
-      + '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
-      + '<cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>' },
-    ...sheets.map((s, i) => ({ name: `xl/worksheets/sheet${i + 1}.xml`, data: sheetXml(s.rows) })),
+      + '<numFmts count="2"><numFmt numFmtId="164" formatCode="#,##0.00\ &quot;€&quot;"/><numFmt numFmtId="165" formatCode="0.0&quot;%&quot;"/></numFmts>'
+      + '<fonts count="6"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font>'
+      + '<font><b/><sz val="15"/><color rgb="FFD40E41"/><name val="Calibri"/></font><font><i/><sz val="9"/><color rgb="FF6B6B6B"/><name val="Calibri"/></font>'
+      + '<font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><sz val="10"/><color rgb="FF6B6B6B"/><name val="Calibri"/></font></fonts>'
+      + '<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>'
+      + '<fill><patternFill patternType="solid"><fgColor rgb="FF3C3C3B"/><bgColor indexed="64"/></patternFill></fill></fills>'
+      + '<borders count="3"><border><left/><right/><top/><bottom/><diagonal/></border>'
+      + '<border><left/><right/><top/><bottom style="thin"><color rgb="FFD9D9D9"/></bottom><diagonal/></border>'
+      + '<border><left/><right/><top style="medium"><color rgb="FF3C3C3B"/></top><bottom/><diagonal/></border></borders>'
+      + '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
+      + '<cellXfs count="11"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
+      + '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>'
+      + '<xf numFmtId="164" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1"/>'
+      + '<xf numFmtId="164" fontId="1" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1"/>'
+      + '<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/>'
+      + '<xf numFmtId="0" fontId="4" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment wrapText="1" vertical="center"/></xf>'
+      + '<xf numFmtId="0" fontId="1" fillId="0" borderId="2" xfId="0" applyFont="1" applyBorder="1"/>'
+      + '<xf numFmtId="164" fontId="1" fillId="0" borderId="2" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1"/>'
+      + '<xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1"/>'
+      + '<xf numFmtId="0" fontId="5" fillId="0" borderId="0" xfId="0" applyFont="1"/>'
+      + '<xf numFmtId="165" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1"/></cellXfs>'
+      + '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>' },
+    ...sheets.map((s, i) => ({ name: `xl/worksheets/sheet${i + 1}.xml`, data: sheetXml(s.rows, s) })),
   ];
   return zipStore(files, date);
 }
 
-return { sheetName, buildXlsx };
+return { sheetName, XS, buildXlsx };
 })();
 __m["js/core/offer-check.js"] = (function () {
 // Controllo di fine mese delle offerte (04/12/2026, Tommaso): in Sales strategy l'elenco, per commerciale, delle offerte ancora
@@ -15567,6 +15616,105 @@ function confirmBox(resolve) {
 
 return { stratSvg, viewSystems, viewSystem };
 })();
+__m["js/core/group-report.js"] = (function () {
+// Prospetto per socio in PDF (23/12/2026, Tommaso: «un foglio PDF fatto bene, grafica NORDTEX, chiaro e leggibile, facciamo bella figura»).
+// Da mandare al gruppo d'acquisto: fatturato di ogni socio e quota di premio, con carta intestata NORDTEX. Niente margini né note interne.
+const { PdfDoc, wrapText, textWidth } = __m["js/core/pdf-writer.js"];
+const { groupStatement, publicBase } = __m["js/core/groups.js"];
+const MM = 72 / 25.4;
+const RED = [212, 14, 65], INK = [60, 60, 59], MUTED = [110, 110, 110];
+const eur = v => (Math.round((+v || 0) * 100) / 100).toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
+const pctIt = v => String(Math.round((+v || 0) * 100) / 100).replace('.', ',') + '%';
+const fit = (s, w, size, bold) => { s = String(s || ''); if (textWidth(s, size, bold) <= w) return s; while (s.length > 1 && textWidth(s + '…', size, bold) > w) s = s.slice(0, -1); return s + '…'; };
+
+function statementPdf(group, nums, { header = '', footer = '', asOf = '', today = '' } = {}) {
+  const st = groupStatement(group, nums);
+  const doc = new PdfDoc({ title: `Prospetto fatturato e premi ${nums.year} - ${group.name}`, author: 'NORDTEX SRL' });
+  const L = 14 * MM, R = doc.W - 14 * MM, W = R - L, FOOT = footer ? 18 * MM : 12 * MM, BOTTOM = doc.H - FOOT - 10 * MM;
+  const nP = st.parts.length, withTot = nP > 1;
+  // colonne: Codice | Socio | Comune | Base premio | voci di premio | (Totale)
+  const nNum = 1 + nP + (withTot ? 1 : 0), numW = nNum > 3 ? 70 : 78;
+  const numX = []; for (let i = 0; i < nNum; i++) numX.push(R - (nNum - 1 - i) * numW);   // bordo destro di ogni colonna numerica
+  const cCode = L + 4, cName = L + 38, cCity = L + 38 + (numX[0] - numW - L - 38) * 0.52, nameW = cCity - cName - 6, cityW = numX[0] - numW - cCity - 4;
+  let y = 0, page = 1;
+
+  const drawFooter = () => {
+    if (footer) doc.image(footer, L, doc.H - FOOT, W);
+    else doc.text(L, doc.H - 8 * MM, "Nordtex Srl · Via Prati all'Ospizio 6, 39043 Chiusa (BZ) · info@nordtex.it · P.IVA 02623660988", { size: 7, color: MUTED });
+    doc.text(R, doc.H - FOOT - 4 * MM, `Pagina ${page}`, { size: 7.5, align: 'right', color: MUTED });
+  };
+  const tableHead = () => {
+    doc.rect(L, y, W, 26, 0, INK);
+    const o = { size: 8, bold: true, color: [255, 255, 255] }, o2 = { size: 7.5, color: [225, 225, 225] };
+    const two = (x, a, b) => { doc.text(x, y + 11, fit(a, numW - 6, 8, true), { ...o, align: 'right' }); if (b) doc.text(x, y + 21, b, { ...o2, align: 'right' }); };
+    doc.text(cCode, y + 15.5, 'Codice', o); doc.text(cName, y + 15.5, 'Socio', o); doc.text(cCity, y + 15.5, 'Comune', o);
+    two(numX[0] - 4, 'Base premio', String(nums.year));
+    st.parts.forEach((p, i) => two(numX[1 + i] - 4, p.label, pctIt(p.pct)));
+    if (withTot) two(numX[nNum - 1] - 4, 'Totale', 'premio');
+    y += 26;
+  };
+  const top = first => {
+    y = 10 * MM;
+    if (header) y += doc.image(header, L, y, W) + 6 * MM; else { doc.text(L, y + 16, 'NORDTEX', { size: 20, bold: true, color: RED }); y += 30; }
+    if (!first) { doc.text(L, y + 4, `Prospetto fatturato e premi ${nums.year} · ${group.name} (segue)`, { size: 9, bold: true, color: INK }); y += 16; tableHead(); }
+  };
+  const newPage = () => { drawFooter(); doc.addPage(); page++; top(false); };
+
+  top(true);
+  // titolo con barra rossa
+  doc.rect(L, y, 4, 34, 0, RED);
+  doc.text(L + 12, y + 14, `PROSPETTO FATTURATO E PREMI ${nums.year}`, { size: 15, bold: true, color: INK });
+  doc.text(L + 12, y + 29, 'Accordo commerciale NORDTEX · dati per socio', { size: 9, color: MUTED });
+  y += 50;
+  // destinatario e dati del prospetto
+  doc.text(L, y, 'Spett.le', { size: 8.5, color: MUTED });
+  let yy = y + 13; for (const l of wrapText(group.ragione || group.name, W * 0.45, 10.5, true)) { doc.text(L, yy, l, { size: 10.5, bold: true, color: INK }); yy += 13; }
+  const info = [['Periodo', `01/01/${nums.year} – ${asOf}`], ['Base del premio', publicBase(group)], ['Data del prospetto', today]];
+  let iy = y; const ix = L + W * 0.52;
+  for (const [k, v] of info) { doc.text(ix, iy, k, { size: 8, color: MUTED }); for (const l of wrapText(v, R - ix - 92, 8.5)) { doc.text(ix + 92, iy, l, { size: 8.5, color: INK }); iy += 11; } iy += 3; }
+  y = Math.max(yy, iy) + 10;
+  // tre riquadri di sintesi
+  const premio = st.tot.parts.reduce((a, b) => a + b, 0);
+  const boxes = [[`Fatturato ${nums.year} (base premio)`, eur(st.tot.base)], ['Premio complessivo', eur(premio)], ['Soci con acquisti', String(st.rows.length)]];
+  const bw = (W - 16) / 3;
+  boxes.forEach(([k, v], i) => { const bx = L + i * (bw + 8); doc.rect(bx, y, bw, 46, 0.955); doc.rect(bx, y, bw, 3, 0, i === 1 ? RED : INK);
+    doc.text(bx + 10, y + 17, k, { size: 7.5, color: MUTED }); doc.text(bx + 10, y + 36, v, { size: 14, bold: true, color: INK }); });
+  y += 62;
+  // scaglione raggiunto
+  doc.text(L, y, 'Premio riconosciuto', { size: 9, bold: true, color: INK }); y += 13;
+  for (const p of st.parts) { const txt = p.pct > 0 ? `${p.label}: ${pctIt(p.pct)} del fatturato, a favore di: ${p.payee}` : `${p.label}: soglia non raggiunta${p.next ? ` (${pctIt(p.next.pct)} da ${eur(p.next.threshold).replace(',00 €', ' €')})` : ''}`; for (const l of wrapText(txt, W, 8.5)) { doc.text(L + 8, y, '• ' + l, { size: 8.5, color: INK }); y += 11; } }
+  y += 10;
+  // tabella dei soci
+  tableHead();
+  st.rows.forEach((r, i) => {
+    if (y + 18 > BOTTOM) newPage();
+    if (i % 2) doc.rect(L, y, W, 17, 0.965);
+    const ry = y + 11.5, o = { size: 8.5, color: INK };
+    doc.text(cCode, ry, String(r.code), { ...o, color: MUTED });
+    doc.text(cName, ry, fit(r.name, nameW, 8.5), o);
+    doc.text(cCity, ry, fit([r.city, r.prov && `(${r.prov})`].filter(Boolean).join(' '), cityW, 8.5), { ...o, color: MUTED });
+    doc.text(numX[0] - 4, ry, eur(r.base), { ...o, align: 'right' });
+    r.parts.forEach((v, j) => doc.text(numX[1 + j] - 4, ry, eur(v), { ...o, align: 'right' }));
+    if (withTot) doc.text(numX[nNum - 1] - 4, ry, eur(r.parts.reduce((a, b) => a + b, 0)), { ...o, align: 'right', bold: true });
+    y += 17;
+  });
+  if (y + 60 > BOTTOM) newPage();
+  doc.line(L, y + 2, R, y + 2, 1.2, 0.24); y += 16;
+  const ob = { size: 9, bold: true, color: INK };
+  doc.text(cName, y, `Totale (${st.rows.length} soci)`, ob);
+  doc.text(numX[0] - 4, y, eur(st.tot.base), { ...ob, align: 'right' });
+  st.tot.parts.forEach((v, j) => doc.text(numX[1 + j] - 4, y, eur(v), { ...ob, align: 'right' }));
+  if (withTot) doc.text(numX[nNum - 1] - 4, y, eur(premio), { ...ob, align: 'right', color: RED });
+  y += 24;
+  const notes = ['Importi in euro, IVA esclusa.', ...(nums.share < 1 ? [`Dati provvisori al ${asOf}: il prospetto definitivo segue con i dati di fine anno.`] : [])];
+  for (const n of notes) for (const l of wrapText(n, W, 8)) { doc.text(L, y, l, { size: 8, color: MUTED }); y += 10; }
+  y += 14; doc.text(R, y, 'NORDTEX S.r.l.', { size: 10, bold: true, align: 'right', color: INK });
+  drawFooter();
+  return { bytes: doc.output(), pages: page };
+}
+
+return { statementPdf };
+})();
 __m["js/views/groups.js"] = (function () {
 // Gruppi d'acquisto (23/12/2026, Tommaso): «visualizzazione immediata e semplice». Solo Direzione (Tommaso e Marco).
 // Pagina: in alto una scheda per gruppo con fatturato, margine, premio maturato e a fine anno; sotto le fatture di premio attese.
@@ -15575,6 +15723,8 @@ const { h, fill, toast, modal, field, num, dateIt, today } = __m["js/ui.js"];
 const { canSeeGroups, groupSoci, groupNumbers, expectedInvoices, parseMarginList, parseRadixGroupCodes, upcomingReports, statementSheets, withReceived, invoiceKey, potentialRows } = __m["js/core/groups.js"];
 const { readXlsx } = __m["js/core/xlsx-read.js"];
 const { buildXlsx } = __m["js/core/xlsx-write.js"];
+const { statementPdf } = __m["js/core/group-report.js"];
+const { OFFER_HEADER_JPG, OFFER_FOOTER_JPG } = __m["js/brand-assets.js"];
 
 const pct = v => v === null || v === undefined || isNaN(v) ? '—' : num(v, 1) + '%';
 const delta = v => v === null || v === undefined ? '' : (v >= 0 ? '+' : '') + num(v, 1) + '%';
@@ -15682,11 +15832,20 @@ function downloadXlsx(sheets, fileName) {
 }
 const safeName = s => String(s || '').replace(/[^\w\s.-]+/g, ' ').replace(/\s+/g, ' ').trim();
 
-function downloadStatement(d, x) {
+function downloadBlob(bytes, type, fileName) {
+  const a = h('a', { href: URL.createObjectURL(new Blob([bytes], { type })), download: fileName }); document.body.append(a); a.click(); setTimeout(() => a.remove(), 1000);
+}
+// Prospetto per socio: PDF con carta intestata NORDTEX (da mandare al gruppo) oppure Excel (per lavorarci)
+function downloadStatement(d, x, kind = 'pdf') {
   if (!x.n.rows.some(r => r.rev || r.revTotal)) { toast('Nessun fatturato per questo gruppo nell\'anno scelto', 'error'); return; }
-  downloadXlsx(statementSheets(x.g, x.n, { asOf: dateIt(d.asOf), today: dateIt(today()) }), `${today()} ${safeName(x.g.name)} - prospetto per socio ${x.n.year}.xlsx`);
+  const base = `${today()} ${safeName(x.g.name)} - prospetto fatturato e premi ${x.n.year}`, opt = { asOf: dateIt(d.asOf), today: dateIt(today()) };
+  if (kind === 'xlsx') downloadXlsx(statementSheets(x.g, x.n, opt), base + '.xlsx');
+  else downloadBlob(statementPdf(x.g, x.n, { ...opt, header: OFFER_HEADER_JPG, footer: OFFER_FOOTER_JPG }).bytes, 'application/pdf', base + '.pdf');
   toast('Prospetto scaricato: controllalo prima di mandarlo', 'ok');
 }
+const statementButtons = (d, x) => h('span', { class: 'grp-dl-btns' },
+  h('button', { class: 'btn small primary', title: 'Fatturato e premio di ogni socio, su carta intestata NORDTEX: da mandare al gruppo', onclick: () => downloadStatement(d, x, 'pdf') }, '⬇ Prospetto PDF'),
+  h('button', { class: 'btn small', title: 'Gli stessi dati in Excel, per lavorarci', onclick: () => downloadStatement(d, x, 'xlsx') }, 'Excel'));
 
 const issuedByUs = i => /^NORDTEX/i.test(i.by || '');
 // Fattura di premio arrivata (o nota di credito emessa da noi): importo vero, data, numero
@@ -15728,7 +15887,7 @@ function reportsCard(app, d, list, xs) {
       h('tbody', {}, list.map(r => { const x = xs.find(z => z.g.id === r.groupId);
         return h('tr', { class: r.days < 0 ? 'grp-late' : r.days <= 10 ? 'grp-soon' : '' }, h('td', {}, dateIt(r.due), h('br'), h('small', { class: r.days < 0 ? 'warn-text' : 'muted' }, r.days < 0 ? `scaduta da ${-r.days} giorni` : r.days === 0 ? 'oggi' : `fra ${r.days} giorni`)),
           h('td', {}, r.group), h('td', {}, r.label, r.ref ? h('br') : null, r.ref ? h('small', { class: 'muted' }, r.ref) : null), h('td', {}, r.period),
-          h('td', {}, r.statement && x ? h('button', { class: 'btn small', onclick: () => downloadStatement(d, x) }, '⬇ Prospetto') : null)); })))));
+          h('td', {}, r.statement && x ? statementButtons(d, x) : null)); })))));
 }
 
 function potentialCard(d, xs) {
@@ -15883,7 +16042,7 @@ function detail(app, d, x, year, t) {
     isDraft(g) ? h('section', { class: 'card grp-warn' }, h('h2', {}, 'Accordo non accettato'), h('p', {}, 'La proposta NORDTEX non è stata accettata dal gruppo: i premi qui sotto sono quelli che spetterebbero se la firmasse, non sono dovuti e non entrano nei totali né nelle fatture attese.')) : null,
     (g.warnings || []).length ? h('section', { class: 'card grp-warn' }, h('h2', {}, 'Da chiarire'), h('ul', {}, g.warnings.map(w => h('li', {}, w)))) : null,
     diffCard,
-    h('section', { class: 'card' }, h('div', { class: 'card-head' }, h('h2', {}, 'Premi'), h('button', { class: 'btn small', title: 'Fatturato e quota di premio di ogni socio, da mandare al gruppo o per le note di credito', onclick: () => downloadStatement(d, x) }, '⬇ Prospetto per socio (Excel)')),
+    h('section', { class: 'card' }, h('div', { class: 'card-head' }, h('h2', {}, 'Premi'), statementButtons(d, x)),
       h('p', { class: 'muted small' }, `Base: ${g.rules?.base || 'fatturato ai soci senza trasporti'} · ${year}: ${eur0(n.premiumBase)}`),
       h('div', { class: 'table-wrap' }, h('table', { class: 'table static compact' }, h('thead', {}, h('tr', {}, h('th', {}, 'Voce'), h('th', {}, 'Regola'), h('th', { class: 'num' }, 'Maturato'), h('th', { class: 'num' }, 'Fine anno'), h('th', {}, 'Prossimo scaglione'))), h('tbody', {}, parts))),
       inv.length ? h('h3', { class: 'grp-sub' }, 'Fatture attese') : null, inv.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'table static compact' }, h('thead', {}, h('tr', {}, h('th', {}, 'Entro il'), h('th', {}, 'Cosa'), h('th', {}, 'Chi la emette'), h('th', { class: 'num' }, 'Stima'), h('th', {}, 'Arrivata'), h('th', {}, ''))),
