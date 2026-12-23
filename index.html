@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: https://tile.openstreetmap.org; font-src data:; media-src blob:; connect-src 'self' https://lwjpkmwakpnhmdnvhewb.supabase.co https://nominatim.openstreetmap.org https://router.project-osrm.org; base-uri 'none'; form-action 'none'">
-<meta name="ntx-build" content="ed17d5af1d26">
+<meta name="ntx-build" content="c8e7bde309bb">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#ffffff">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -1242,9 +1242,30 @@ h1 + .fix-note{margin:-4px 0 4px}
 .grp-help{margin:0 0 14px;padding:10px 14px;border:1px solid var(--line,#e5e5e5);border-radius:10px;background:var(--card,#fff)} .grp-help summary{cursor:pointer;font-weight:600} .grp-help ul{margin:8px 0 0;padding-left:18px} .grp-help li{margin:4px 0}
 .table tr.grp-late td{background:#fff6e6} .table tr.grp-soon td{background:#fffbe9} .table tr.grp-done td{color:var(--muted)} .table tr.grp-done td:nth-child(n+5){color:var(--ink)}
 .table td .warn-text.small,.table td span.warn-text{display:inline;margin:0}
+/* Gruppi 23/12: tre tipi di gruppo, riconoscibili dal colore (verde accordo, ambra proposta, grigio senza accordo) */
+.grp-tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:0 0 18px}
+.grp-tile{display:flex;flex-direction:column;gap:2px;padding:14px 16px;border-radius:12px;background:var(--card,#fff);border:1px solid var(--line,#e5e5e5);border-top:4px solid;color:var(--ink);text-decoration:none!important}
+.grp-tile small{font-size:.72rem;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)} .grp-tile strong{font-size:1.45rem;letter-spacing:-.02em} .grp-tile span{font-size:.8rem;color:var(--muted)}
+.grp-tile-ok{border-top-color:#2e8b57} .grp-tile-prop{border-top-color:#d99a1e} .grp-tile-free{border-top-color:#9aa0a6}
+.grp-tile:hover{box-shadow:0 2px 10px rgba(0,0,0,.06)}
+.grp-sec{margin:0 0 22px;padding:16px 18px 6px;border-radius:14px;border-left:5px solid;background:rgba(0,0,0,.015)}
+.grp-sec-ok{border-left-color:#2e8b57} .grp-sec-prop{border-left-color:#d99a1e} .grp-sec-free{border-left-color:#9aa0a6}
+.grp-sec-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap} .grp-sec-head h2{margin:0;font-size:1.15rem;display:flex;align-items:center;gap:8px}
+.grp-sec-tot{font-weight:700;font-size:1.05rem} .grp-sec > p.muted{margin:4px 0 12px}
+.grp-count{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:22px;padding:0 6px;border-radius:11px;font-size:.75rem;font-weight:700;color:#fff;background:#9aa0a6}
+.grp-sec-ok .grp-count{background:#2e8b57} .grp-sec-prop .grp-count{background:#d99a1e}
+.grp-sec .grp-grid{margin-bottom:12px} .grp-sec .table-wrap{margin-bottom:12px}
+.grp-card.grp-ok{border-top:3px solid #2e8b57} .grp-card.grp-prop{border-top:3px solid #d99a1e;background:#fffdf7}
+.grp-sub2{margin:2px 0 0} .grp-up{color:#2e8b57;font-weight:600} .grp-down{color:var(--bad,#c0392b);font-weight:600}
+.grp-row2{grid-template-columns:1fr 1.4fr}
+.grp-prog{margin-top:12px} .grp-prog small{display:block;margin-top:4px;color:var(--ink);font-size:.8rem}
+.grp-prog-bar{height:6px;border-radius:3px;background:#e8ece9;overflow:hidden} .grp-prog-bar span{display:block;height:100%;background:#2e8b57;border-radius:3px}
+.grp-renew{margin:10px 0 0;color:#a5670a;font-weight:600}
+.table.grp-free tbody tr{cursor:pointer}
+@media (max-width:700px){.grp-tiles{grid-template-columns:1fr}}
 
 </style>
-<script>window.NTX_CONFIG = {"mode":"supabase","build":"online","supabaseUrl":"https://lwjpkmwakpnhmdnvhewb.supabase.co","supabaseKey":"sb_publishable_ZUOI7VornVnuxU8zMJpL2w_EooZZob8","buildId":"ed17d5af1d26"};</script>
+<script>window.NTX_CONFIG = {"mode":"supabase","build":"online","supabaseUrl":"https://lwjpkmwakpnhmdnvhewb.supabase.co","supabaseKey":"sb_publishable_ZUOI7VornVnuxU8zMJpL2w_EooZZob8","buildId":"c8e7bde309bb"};</script>
 </head>
 <body>
 <div id="app"><div class="login"><p class="muted">Caricamento…</p></div></div>
@@ -15589,18 +15610,53 @@ const expiry = (g, todayIso) => {
   return h('span', { class: 'badge ' + (days < 0 ? 'bad' : days <= 45 ? 'warn' : 'ok') }, days < 0 ? 'scaduto il ' + dateIt(g.validTo) : 'fino al ' + dateIt(g.validTo));
 };
 
+// Scheda di un gruppo con accordo: fatturato, margine, premio e barra verso il prossimo scaglione
 function groupCard(x, todayIso) {
   const { g, n } = x, next = n.premiumEnd.parts.map(p => p.next).filter(Boolean)[0];
-  return h('a', { class: 'card grp-card', href: '#/gruppi/' + encodeURIComponent(g.id) },
-    h('div', { class: 'grp-card-head' }, h('h3', {}, g.name), isDraft(g) ? draftBadge() : expiry(g, todayIso)),
+  const prog = next ? Math.max(3, Math.min(100, n.forecast / (n.forecast + next.missing) * 100)) : 100;
+  return h('a', { class: 'card grp-card grp-ok', href: '#/gruppi/' + encodeURIComponent(g.id) },
+    h('div', { class: 'grp-card-head' }, h('h3', {}, g.name), expiry(g, todayIso)),
     h('div', { class: 'grp-big' }, eur0(n.rev), h('small', {}, ` fatturato ${n.year}`)),
-    h('p', { class: 'muted small' }, `${n.year - 1}: ${eur0(n.revPrev)} ${delta(n.delta)} · soci attivi ${n.active} su ${x.soci.length}`),
+    h('p', { class: 'muted small grp-sub2' }, h('span', { class: n.delta === null ? '' : n.delta >= 0 ? 'grp-up' : 'grp-down' }, n.delta === null ? '' : (n.delta >= 0 ? '▲ ' : '▼ ') + delta(n.delta)), ` su ${n.year - 1} (${eur0(n.revPrev)}) · soci attivi ${n.active} su ${x.soci.length}`),
     h('div', { class: 'grp-row' },
       h('div', {}, h('small', {}, 'Margine prodotto'), h('strong', { class: n.marginPct !== null && n.marginPct < 20 ? 'bad' : '' }, pct(n.marginPct))),
-      h('div', {}, h('small', {}, isDraft(g) ? 'Premio se accettato' : 'Premio maturato'), h('strong', { class: isDraft(g) ? 'muted' : '' }, eur0(n.premiumNow.amount)), h('span', { class: 'muted small' }, pct(n.premiumNow.pct))),
-      h('div', {}, h('small', {}, isDraft(g) ? 'Fine anno se accettato' : n.share < 1 ? 'Premio a fine anno (stima)' : 'Premio dell\'anno'), h('strong', { class: isDraft(g) ? 'muted' : '' }, eur0(n.premiumEnd.amount)))),
-    next ? h('p', { class: 'small grp-next' }, `Prossimo scaglione ${num(next.pct, 1)}%: mancano ${eur0(next.missing)}`) : null,
-    /da confermare/i.test(g.rinnovo || '') ? h('p', { class: 'small warn-text' }, 'Rinnovo ' + (+n.year + 1) + ' da confermare') : null);
+      h('div', {}, h('small', {}, 'Premio maturato'), h('strong', {}, eur0(n.premiumNow.amount)), h('span', { class: 'muted small' }, pct(n.premiumNow.pct))),
+      h('div', {}, h('small', {}, n.share < 1 ? 'Fine anno (stima)' : 'Premio dell\'anno'), h('strong', {}, eur0(n.premiumEnd.amount)))),
+    h('div', { class: 'grp-prog', title: next ? `Fatturato previsto a fine anno ${eur0(n.forecast)}` : 'Scaglione massimo raggiunto' },
+      h('div', { class: 'grp-prog-bar' }, h('span', { style: `width:${prog.toFixed(0)}%` })),
+      h('small', {}, next ? `Scaglione ${num(next.pct, 1)}%: mancano ${eur0(next.missing)}` : 'Scaglione massimo raggiunto')),
+    /da confermare/i.test(g.rinnovo || '') ? h('p', { class: 'small grp-renew' }, '⟳ Rinnovo ' + (+n.year + 1) + ' da confermare') : null);
+}
+
+// Scheda di una proposta non accettata: quanto vale il gruppo e quanto costerebbe l'accordo
+function proposalCard(x) {
+  const { g, n } = x;
+  return h('a', { class: 'card grp-card grp-prop', href: '#/gruppi/' + encodeURIComponent(g.id) },
+    h('div', { class: 'grp-card-head' }, h('h3', {}, g.name), draftBadge()),
+    h('div', { class: 'grp-big' }, eur0(n.rev), h('small', {}, ` fatturato ${n.year}`)),
+    h('p', { class: 'muted small grp-sub2' }, h('span', { class: n.delta === null ? '' : n.delta >= 0 ? 'grp-up' : 'grp-down' }, n.delta === null ? '' : (n.delta >= 0 ? '▲ ' : '▼ ') + delta(n.delta)), ` su ${n.year - 1} (${eur0(n.revPrev)}) · soci attivi ${n.active} su ${x.soci.length}`),
+    h('div', { class: 'grp-row grp-row2' },
+      h('div', {}, h('small', {}, 'Margine prodotto'), h('strong', { class: n.marginPct !== null && n.marginPct < 20 ? 'bad' : '' }, pct(n.marginPct))),
+      h('div', {}, h('small', {}, 'Premio se accettato (fine anno)'), h('strong', { class: 'muted' }, eur0(n.premiumEnd.amount)), h('span', { class: 'muted small' }, pct(n.premiumEnd.pct)))));
+}
+
+// Riquadro di sezione: titolo, numero di gruppi e totale del fatturato
+function groupSection(kind, title, note, list, body) {
+  if (!list.length) return null;
+  const rev = list.reduce((s, x) => s + x.n.rev, 0);
+  return h('section', { class: 'grp-sec grp-sec-' + kind },
+    h('div', { class: 'grp-sec-head' }, h('h2', {}, title, h('span', { class: 'grp-count' }, list.length)), h('span', { class: 'grp-sec-tot' }, eur0(rev))),
+    note ? h('p', { class: 'muted small' }, note) : null, body);
+}
+
+// Tre riquadri in alto: quanto fatturato sta in ogni tipo di gruppo
+function statusStrip(ok, prop, free, year) {
+  const tile = (kind, label, list, hint) => h('a', { class: 'grp-tile grp-tile-' + kind, href: '#/gruppi', onclick: e => { e.preventDefault(); document.querySelector('.grp-sec-' + kind)?.scrollIntoView({ behavior: 'smooth' }); } },
+    h('small', {}, label), h('strong', {}, eur0(list.reduce((s, x) => s + x.n.rev, 0))), h('span', {}, `${list.length} ${list.length === 1 ? 'gruppo' : 'gruppi'} · ${hint}`));
+  return h('div', { class: 'grp-tiles' },
+    tile('ok', `Con accordo · ${year}`, ok, 'premi dovuti'),
+    tile('prop', 'Proposta non accettata', prop, 'nessun premio dovuto'),
+    tile('free', 'Senza accordo', free, 'solo fatturato'));
 }
 
 function invoicesCard(app, d, list, year, refresh) {
@@ -15700,15 +15756,12 @@ const helpBox = () => h('details', { class: 'grp-help' }, h('summary', {}, 'Come
 
 
 // Gruppi senza accordo (codici RADIX senza contratto): solo quanto pesano, niente premi
-function noContractCard(list) {
-  if (!list.length) return null;
-  return h('section', { class: 'card' }, h('h2', {}, 'Gruppi senza accordo'),
-    h('p', { class: 'muted small' }, 'Clienti con il codice del gruppo in RADIX («Gruppi e consorzi»). Nessun premio: solo fatturato e margine.'),
-    h('div', { class: 'table-wrap' }, h('table', { class: 'table compact' },
-      h('thead', {}, h('tr', {}, h('th', {}, 'Gruppo'), h('th', { class: 'num' }, 'Fatturato'), h('th', { class: 'num' }, 'Anno prima'), h('th', { class: 'num' }, 'Margine'), h('th', { class: 'num' }, 'Soci attivi'))),
-      h('tbody', {}, list.map(({ g, n, soci }) => h('tr', { onclick: () => location.hash = '#/gruppi/' + encodeURIComponent(g.id) },
-        h('td', {}, h('strong', {}, g.name)), h('td', { class: 'num' }, eur0(n.rev)), h('td', { class: 'num' }, `${eur0(n.revPrev)} `, h('small', { class: 'muted' }, delta(n.delta))),
-        h('td', { class: 'num' + (n.marginPct !== null && n.marginPct < 20 ? ' bad' : '') }, pct(n.marginPct)), h('td', { class: 'num' }, `${n.active} su ${soci.length}`)))))));
+function noContractTable(list) {
+  return h('div', { class: 'table-wrap' }, h('table', { class: 'table compact grp-free' },
+    h('thead', {}, h('tr', {}, h('th', {}, 'Gruppo'), h('th', { class: 'num' }, 'Fatturato'), h('th', { class: 'num' }, 'Anno prima'), h('th', { class: 'num' }, 'Margine'), h('th', { class: 'num' }, 'Soci attivi'))),
+    h('tbody', {}, list.map(({ g, n, soci }) => h('tr', { onclick: () => location.hash = '#/gruppi/' + encodeURIComponent(g.id) },
+      h('td', {}, h('strong', {}, g.name)), h('td', { class: 'num' }, h('strong', {}, eur0(n.rev))), h('td', { class: 'num' }, `${eur0(n.revPrev)} `, h('small', { class: n.delta === null ? 'muted' : n.delta >= 0 ? 'grp-up' : 'grp-down' }, delta(n.delta))),
+      h('td', { class: 'num' + (n.marginPct !== null && n.marginPct < 20 ? ' bad' : '') }, pct(n.marginPct)), h('td', { class: 'num' }, `${n.active} su ${soci.length}`))))));
 }
 
 async function codesDialog(app, onDone) {
@@ -15770,22 +15823,22 @@ async function viewGroups(app, id) {
   const every = d.groups.map(g => compute(d, g, year));
   if (id) { const x = every.find(a => a.g.id === id); if (!x) { app.go('gruppi'); return h('div'); } return detail(app, d, x, year, t); }
   const all = every.filter(x => hasContract(x.g)), free = every.filter(x => !hasContract(x.g)).sort((a, b) => b.n.rev - a.n.rev);
-  const valid = all.filter(x => !isDraft(x.g));
-  const tot = all.reduce((s, x) => ({ rev: s.rev + x.n.rev, mc: s.mc + x.n.marginEur, end: s.end + (isDraft(x.g) ? 0 : x.n.premiumEnd.amount), now: s.now + (isDraft(x.g) ? 0 : x.n.premiumNow.amount) }), { rev: 0, mc: 0, end: 0, now: 0 });
-  const mRev = all.reduce((s, x) => s + x.n.rows.filter(r => r.margin).reduce((a, r) => a + r.margin.rev, 0), 0);
+  const valid = all.filter(x => !isDraft(x.g)).sort((a, b) => b.n.rev - a.n.rev), drafts = all.filter(x => isDraft(x.g)).sort((a, b) => b.n.rev - a.n.rev);
+  const tot = valid.reduce((s, x) => ({ rev: s.rev + x.n.rev, mc: s.mc + x.n.marginEur, end: s.end + x.n.premiumEnd.amount, now: s.now + x.n.premiumNow.amount }), { rev: 0, mc: 0, end: 0, now: 0 });
+  const mRev = valid.reduce((s, x) => s + x.n.rows.filter(r => r.margin).reduce((a, r) => a + r.margin.rev, 0), 0);
   const inv = valid.flatMap(x => withReceived(expectedInvoices(x.g, x.n, t), year, d.received.get(x.g.id))).filter(i => i.amount > 0 || i.received).sort((a, b) => a.due.localeCompare(b.due) || a.group.localeCompare(b.group));
   const reports = valid.flatMap(x => upcomingReports(x.g, t)).sort((a, b) => a.due.localeCompare(b.due) || a.group.localeCompare(b.group));
   const refresh = () => app.go('gruppi');
   return h('div', { class: 'page grp-page' }, head(app, d, year), helpBox(),
-    h('div', { class: 'kpis' },
-      h('div', { class: 'kpi' }, h('small', {}, `Fatturato gruppi con accordo ${year}`), h('strong', {}, eur0(tot.rev)), h('span', {}, free.length ? `senza accordo: ${eur0(free.reduce((s, x) => s + x.n.rev, 0))}` : '')),
-      h('div', { class: 'kpi' }, h('small', {}, 'Margine sul prodotto'), h('strong', {}, pct(mRev ? tot.mc / mRev * 100 : null))),
-      h('div', { class: 'kpi' }, h('small', {}, 'Premi maturati'), h('strong', {}, eur0(tot.now))),
-      h('div', { class: 'kpi' }, h('small', {}, 'Premi a fine anno (stima)'), h('strong', {}, eur0(tot.end)), h('span', {}, tot.mc ? `${num(tot.end / tot.mc * 100, 1)}% del margine` : ''))),
-    reportsCard(app, d, reports, all),
-    h('div', { class: 'grp-grid' }, all.map(x => groupCard(x, t))),
+    statusStrip(valid, drafts, free, year),
+    groupSection('ok', 'Gruppi con accordo', `Margine sul prodotto ${pct(mRev ? tot.mc / mRev * 100 : null)} · premi maturati ${eur0(tot.now)} · a fine anno ${eur0(tot.end)}${tot.mc ? ` (${num(tot.end / tot.mc * 100, 1)}% del margine)` : ''}`,
+      valid, h('div', { class: 'grp-grid' }, valid.map(x => groupCard(x, t)))),
+    groupSection('prop', 'Proposte di accordo non accettate', 'Proposta NORDTEX mandata e non firmata dal gruppo: nessun premio dovuto. «Premio se accettato» = quanto costerebbe l\'accordo con il fatturato di quest\'anno.',
+      drafts, h('div', { class: 'grp-grid' }, drafts.map(proposalCard))),
+    groupSection('free', 'Gruppi senza accordo', 'Clienti con il codice del gruppo in RADIX («Gruppi e consorzi»), nessuna proposta in corso: solo fatturato e margine.',
+      free, noContractTable(free)),
+    reportsCard(app, d, reports, valid),
     invoicesCard(app, d, inv, year, refresh),
-    noContractCard(free),
     potentialCard(d, every));
 }
 
